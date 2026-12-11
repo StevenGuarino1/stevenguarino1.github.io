@@ -77,35 +77,45 @@ function loftSections(sections, radialSegs = 32, capStart = true, capEnd = true)
   return g;
 }
 
-// Shared sleek GT Fastback canopy cross-section (taut squared-shoulder superellipse: flat-ish roof + crisp raked sides!)
+// Shared 5-panel flat-faceted GT panoramic glass arch (full-width base + crisp angled side panes + wide flat roof!)
 function evalCanopyPoint(sec, t, offset = 0) {
-  const a = t * Math.PI;
-  const ca = Math.cos(a), sa = Math.sin(a);
-  const p = sec.power ?? 3.3; // 3.3 = sleek automotive GT squared-shoulder fastback (not round balloon, not harsh box!)
   const rx = Math.max(0.02, sec.rx + offset);
   const ry = Math.max(0.02, sec.ry + offset);
-  return [
-    Math.sign(ca) * Math.pow(Math.abs(ca), 2 / p) * rx,
-    sec.y + Math.pow(Math.abs(sa), 2 / p) * ry,
-    sec.z,
+  const sX = sec.shoulderX ?? 0.80;
+  const sY = sec.shoulderY ?? 0.72;
+  const rX = sec.roofX ?? 0.46;
+  // 5 crisp flat panels: (+1,0)->(+sX,sY)->(+rX,1)->(-rX,1)->(-sX,sY)->(-1,0)
+  const pts = [
+    [ 1.0, 0.0],
+    [  sX,  sY],
+    [  rX, 1.0],
+    [ -rX, 1.0],
+    [ -sX,  sY],
+    [-1.0, 0.0],
   ];
+  const seg = Math.min(4, Math.floor(t * 5));
+  const u = t * 5 - seg;
+  const px = (pts[seg][0] + (pts[seg + 1][0] - pts[seg][0]) * u) * rx;
+  const py = sec.y + (pts[seg][1] + (pts[seg + 1][1] - pts[seg][1]) * u) * ry;
+  return [px, py, sec.z];
 }
 
-function loftArch(sections, radialSegs = 28, thickness = 0.016) {
+function loftArch(sections, radialSegs = 5, thickness = 0.016) {
   const pos = [], idx = [];
   const nS = sections.length;
-  const stride = radialSegs + 1;
+  const segs = 5; // 5 flat laminated glass panes connected by frames!
+  const stride = segs + 1;
 
-  for (let s = 0; s < nS; s++) for (let r = 0; r <= radialSegs; r++) pos.push(...evalCanopyPoint(sections[s], r / radialSegs, 0));
-  for (let s = 0; s < nS - 1; s++) for (let r = 0; r < radialSegs; r++) {
+  for (let s = 0; s < nS; s++) for (let r = 0; r <= segs; r++) pos.push(...evalCanopyPoint(sections[s], r / segs, 0));
+  for (let s = 0; s < nS - 1; s++) for (let r = 0; r < segs; r++) {
     const a = s * stride + r, b = a + 1, c = (s + 1) * stride + r, d = c + 1;
     idx.push(a, c, b, b, c, d);
   }
 
   if (thickness > 0) {
     const off = pos.length / 3;
-    for (let s = 0; s < nS; s++) for (let r = 0; r <= radialSegs; r++) pos.push(...evalCanopyPoint(sections[s], r / radialSegs, -thickness));
-    for (let s = 0; s < nS - 1; s++) for (let r = 0; r < radialSegs; r++) {
+    for (let s = 0; s < nS; s++) for (let r = 0; r <= segs; r++) pos.push(...evalCanopyPoint(sections[s], r / segs, -thickness));
+    for (let s = 0; s < nS - 1; s++) for (let r = 0; r < segs; r++) {
       const a = off + s * stride + r, b = a + 1, c = off + (s + 1) * stride + r, d = c + 1;
       idx.push(a, b, c, b, d, c);
     }
@@ -114,8 +124,10 @@ function loftArch(sections, radialSegs = 28, thickness = 0.016) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
+  // Flat per-panel normals so every glass facet reads as a real flat framed panel!
+  const flatG = g.toNonIndexed();
+  flatG.computeVertexNormals();
+  return flatG;
 }
 
 function makeWing(pts2D, thick = 0.06, bevel = 0.018, mirrorX = false) {
@@ -527,8 +539,8 @@ export function buildPilotRider(mats) {
     return m;
   };
 
-  // 1. PELVIS & RECLINED RECUMBENT ANATOMICAL TORSO (rotX = -0.36 rad ~ 21 deg relaxed sport-recumbent!)
-  const pelvisPos = new THREE.Vector3(0, 0.610, -0.32);
+  // 1. PELVIS & RECLINED RECUMBENT ANATOMICAL TORSO (lowered 2.5 cm for generous headroom under flat panoramic roof!)
+  const pelvisPos = new THREE.Vector3(0, 0.585, -0.32);
   const torsoGrp = new THREE.Group();
   torsoGrp.position.copy(pelvisPos);
   torsoGrp.rotation.x = -0.36;
@@ -560,17 +572,17 @@ export function buildPilotRider(mats) {
 
   // Pelvis seated hip base bridging cleanly into trousers on deeper recumbent seat pan
   const hipBase = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 10).scale(1.06, 0.76, 0.86), pantsMat);
-  hipBase.position.set(0, 0.605, -0.305);
+  hipBase.position.set(0, 0.580, -0.305);
   hipBase.castShadow = true;
   rider.add(hipBase);
 
-  // 2. NECK & SCULPTED GENERIC MALE HEAD (generous headroom under raised dome peak!)
-  const neckBase = new THREE.Vector3(0, 1.012, -0.468);
-  const neckTop  = new THREE.Vector3(0, 1.062, -0.448);
+  // 2. NECK & SCULPTED GENERIC MALE HEAD (8.5+ cm clean headroom under flat panoramic glass roof!)
+  const neckBase = new THREE.Vector3(0, 0.987, -0.468);
+  const neckTop  = new THREE.Vector3(0, 1.037, -0.448);
   rider.add(makeLimbSeg(neckBase, neckTop, 0.052, 0.047, skinMat, 12));
 
   const headGrp = new THREE.Group();
-  headGrp.position.set(0, 1.062, -0.448);
+  headGrp.position.set(0, 1.037, -0.448);
   rider.add(headGrp);
 
   // Cranium + tapered jaw/chin + subtle nose bridge + ears + sculpted short dark hair cap (clearly "a dude"!)
@@ -610,7 +622,7 @@ export function buildPilotRider(mats) {
 
   // 3. LEFT & RIGHT ARTICULATED ARMS (Exact 2-Bone IK: Shoulder -> Relaxed Elbow -> Swept Recumbent Grip!)
   for (const s of [-1, 1]) {
-    const pShoulder = new THREE.Vector3(s * 0.186, 0.955, -0.435);
+    const pShoulder = new THREE.Vector3(s * 0.186, 0.930, -0.435);
     const pGrip     = new THREE.Vector3(s * 0.295, 0.845,  0.040);
     const pWrist    = new THREE.Vector3(s * 0.290, 0.848, -0.015);
     const poleArm   = new THREE.Vector3(s * 0.30, -1.0, -0.15); // tucked cleanly inside sills, zero knee clip!
@@ -836,13 +848,13 @@ export function buildDartWedge() {
     suede: new THREE.MeshStandardMaterial({ color: 0x2a2422, roughness: 0.90, metalness: 0.02 }),
     darkVoid: new THREE.MeshStandardMaterial({ color: 0x0c0f14, roughness: 0.94, metalness: 0.10 }),
     glass: new THREE.MeshPhysicalMaterial({
-      color: 0x6ea6cc, roughness: 0.03, metalness: 0.18,
-      transparent: true, opacity: 0.34, clearcoat: 1.0, clearcoatRoughness: 0.02,
+      color: 0xb4dcf5, roughness: 0.02, metalness: 0.12,
+      transparent: true, opacity: 0.15, clearcoat: 1.0, clearcoatRoughness: 0.02,
       side: THREE.DoubleSide, depthWrite: false,
     }),
     windGlass: new THREE.MeshPhysicalMaterial({
-      color: 0x7ab4da, roughness: 0.03, metalness: 0.16,
-      transparent: true, opacity: 0.38, clearcoat: 1.0, clearcoatRoughness: 0.02,
+      color: 0xbce2fa, roughness: 0.02, metalness: 0.10,
+      transparent: true, opacity: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.02,
       side: THREE.DoubleSide, depthWrite: false,
     }),
     cruiseGlow: new THREE.MeshStandardMaterial({
@@ -1095,36 +1107,30 @@ export function buildDartWedge() {
   }
   bike.add(hudGrp);
 
-  // PERMANENT FULL-WIDTH SLEEK GT FASTBACK WINDSCREEN (fills out nose width seamlessly — taut luxury GT glass!)
+  // PERMANENT FULL-WIDTH FRAMED MULTI-PANE FLAT GT WINDSCREEN (5 flat glass panels joined by sleek frames!)
   const windSections = [
-    { z: 0.12, y: 0.65, rx: 0.445, ry: 0.58, power: 3.3 },
-    { z: 0.66, y: 0.66, rx: 0.425, ry: 0.36, power: 3.2 },
-    { z: 1.24, y: 0.63, rx: 0.275, ry: 0.05, power: 3.0 },
+    { z: 0.12, y: 0.65, rx: 0.445, ry: 0.62, shoulderX: 0.82, shoulderY: 0.72, roofX: 0.48 },
+    { z: 0.66, y: 0.66, rx: 0.425, ry: 0.39, shoulderX: 0.80, shoulderY: 0.70, roofX: 0.46 },
+    { z: 1.24, y: 0.63, rx: 0.275, ry: 0.05, shoulderX: 0.78, shoulderY: 0.68, roofX: 0.44 },
   ];
-  const windGeo = loftArch(windSections, 30, 0.016);
+  const windGeo = loftArch(windSections, 5, 0.016);
   bike.add(new THREE.Mesh(windGeo, mats.windGlass));
 
-  const mkGtBow = (rx, ry, zPos, p = 3.3) => new THREE.CatmullRomCurve3(
-    Array.from({ length: 25 }, (_, i) => {
-      const [px, py, pz] = evalCanopyPoint({ z: zPos, y: 0.65, rx, ry, power: p }, i / 24, 0);
-      return new THREE.Vector3(px, py, pz);
-    })
-  );
-  bike.add(new THREE.Mesh(new THREE.TubeGeometry(mkGtBow(0.448, 0.584, 0.12), 28, 0.016, 8, false), mats.graphite));
-  bike.add(new THREE.Mesh(new THREE.TubeGeometry(mkGtBow(0.436, 0.572, 0.106), 28, 0.010, 8, false), mats.bronze));
+  const addFacetedBow = (parent, sec, rTube, mat) => {
+    const pts = [0, 0.2, 0.4, 0.6, 0.8, 1.0].map((t) => new THREE.Vector3(...evalCanopyPoint(sec, t, 0.004)));
+    for (let i = 0; i < 5; i++) parent.add(makeLimbSeg(pts[i], pts[i + 1], rTube, rTube, mat, 8));
+  };
+  addFacetedBow(bike, { ...windSections[0], rx: 0.449, ry: 0.624 }, 0.016, mats.graphite);
+  addFacetedBow(bike, { ...windSections[0], z: 0.106, rx: 0.436, ry: 0.612 }, 0.010, mats.bronze);
 
-  // Sleek hairline titanium/graphite side rails & lower trim skirt blending glass seamlessly into ceramic nose
+  // Sleek structural panel frame mullions connecting all 5 flat windscreen panes!
+  for (const tFrac of [0.0, 0.2, 0.4, 0.6, 0.8, 1.0]) {
+    const rM = (tFrac === 0.0 || tFrac === 1.0) ? 0.014 : 0.010;
+    const matM = (tFrac === 0.4 || tFrac === 0.6) ? mats.titanium : mats.graphite;
+    const pts = windSections.map((sec) => new THREE.Vector3(...evalCanopyPoint(sec, tFrac, 0.004)));
+    for (let i = 0; i < pts.length - 1; i++) bike.add(makeLimbSeg(pts[i], pts[i + 1], rM, rM * 0.9, matM, 8));
+  }
   for (const s of [-1, 1]) {
-    const wRail = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(s * 0.445, 0.65, 0.12),
-      new THREE.Vector3(s * 0.425, 0.66, 0.66),
-      new THREE.Vector3(s * 0.275, 0.63, 1.24),
-    ]);
-    bike.add(new THREE.Mesh(new THREE.TubeGeometry(wRail, 16, 0.014, 8, false), mats.graphite));
-    const aPillar = new THREE.CatmullRomCurve3(
-      windSections.map((sec) => new THREE.Vector3(...evalCanopyPoint(sec, s > 0 ? 0.24 : 0.76, 0.004)))
-    );
-    bike.add(new THREE.Mesh(new THREE.TubeGeometry(aPillar, 14, 0.010, 8, false), mats.titanium));
     bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.040, 0.070).translate(s * 0.440, 0.648, 0.12), mats.bronze));
   }
 
@@ -1394,51 +1400,41 @@ export function buildDartWedge() {
     winglet.add(tipRcs, navLed);
   }
 
-  // 2D. Sleek Full-Width GT Fastback Rear Half-Canopy Clamshell (tapers smoothly into aft engine deck!)
+  // 2D. Full-Width Framed Flat Multi-Pane Rear Clamshell Canopy (flat level roof over pilot's head + NO red center bar!)
   const canopyPivot = new THREE.Group();
   canopyPivot.name = 'clamshell-canopy';
   canopyPivot.position.set(0, 0.89, 0.12);
   rig.add(canopyPivot);
 
   const rearSections = [
-    { z: -1.04, y: 0.00, rx: 0.355, ry: 0.27, power: 3.2 },
-    { z: -0.48, y: 0.00, rx: 0.425, ry: 0.53, power: 3.3 },
-    { z:  0.00, y: 0.00, rx: 0.445, ry: 0.58, power: 3.3 },
+    { z: -1.04, y: 0.00, rx: 0.355, ry: 0.34, shoulderX: 0.80, shoulderY: 0.70, roofX: 0.46 },
+    { z: -0.58, y: 0.00, rx: 0.425, ry: 0.61, shoulderX: 0.82, shoulderY: 0.72, roofX: 0.48 }, // stays high & flat over head (y_world = 1.50)!
+    { z:  0.00, y: 0.00, rx: 0.445, ry: 0.62, shoulderX: 0.82, shoulderY: 0.72, roofX: 0.48 },
   ];
-  const canopyGlassGeo = loftArch(rearSections, 30, 0.016);
+  const canopyGlassGeo = loftArch(rearSections, 5, 0.016);
   canopyPivot.add(new THREE.Mesh(canopyGlassGeo, mats.glass));
 
   const rearCapGeo = loftArch([
-    { z: -1.18, y: -0.01, rx: 0.290, ry: 0.11, power: 3.2 },
-    { z: -1.04, y:  0.00, rx: 0.365, ry: 0.28, power: 3.2 },
-  ], 26, 0.036);
+    { z: -1.18, y: -0.01, rx: 0.290, ry: 0.13, shoulderX: 0.78, shoulderY: 0.68, roofX: 0.44 },
+    { z: -1.04, y:  0.00, rx: 0.365, ry: 0.35, shoulderX: 0.80, shoulderY: 0.70, roofX: 0.46 },
+  ], 5, 0.036);
   const rearCap = new THREE.Mesh(rearCapGeo, mats.graphite);
   rearCap.castShadow = true;
   canopyPivot.add(rearCap);
 
+  // Structural flat-panel mullions framing the wide clear panoramic roof & angled side glass panes (ZERO red center bar!)
+  addFacetedBow(canopyPivot, { ...rearSections[2], z: -0.01, rx: 0.449, ry: 0.624 }, 0.015, mats.graphite);
+  addFacetedBow(canopyPivot, { ...rearSections[1], rx: 0.429, ry: 0.614 }, 0.011, mats.graphite); // mid-cabin structural frame hoop!
+  for (const tFrac of [0.2, 0.4, 0.6, 0.8]) {
+    const matM = (tFrac === 0.4 || tFrac === 0.6) ? mats.titanium : mats.graphite;
+    const pts = rearSections.map((sec) => new THREE.Vector3(...evalCanopyPoint(sec, tFrac, 0.004)));
+    for (let i = 0; i < pts.length - 1; i++) canopyPivot.add(makeLimbSeg(pts[i], pts[i + 1], 0.011, 0.011, matM, 8));
+  }
   for (const s of [-1, 1]) {
     canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.050, 1.14).translate(s * 0.442, 0.0, -0.55), mats.graphite));
     canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.050, 0.095).translate(s * 0.456, 0.0, -0.56), mats.titanium));
     canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.046, 0.072).translate(s * 0.452, 0.0, -0.01), mats.bronze));
-    const rPillar = new THREE.CatmullRomCurve3(
-      rearSections.map((sec) => new THREE.Vector3(...evalCanopyPoint(sec, s > 0 ? 0.24 : 0.76, 0.004)))
-    );
-    canopyPivot.add(new THREE.Mesh(new THREE.TubeGeometry(rPillar, 14, 0.011, 8, false), mats.titanium));
   }
-  const rearBow = new THREE.CatmullRomCurve3(
-    Array.from({ length: 25 }, (_, i) => {
-      const [px, py, pz] = evalCanopyPoint({ z: -0.01, y: 0.0, rx: 0.448, ry: 0.584, power: 3.3 }, i / 24, 0);
-      return new THREE.Vector3(px, py, pz);
-    })
-  );
-  canopyPivot.add(new THREE.Mesh(new THREE.TubeGeometry(rearBow, 28, 0.016, 8, false), mats.graphite));
-
-  const spineCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.28, -1.04),
-    new THREE.Vector3(0, 0.535, -0.48),
-    new THREE.Vector3(0, 0.586, -0.02),
-  ]);
-  canopyPivot.add(new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 14, 0.022, 8, false), mats.accent));
 
   // Real Two-Stage Telescoping Hydraulic Canopy Actuators (fixed-diameter graphite outer barrel + bronze inner piston!)
   const struts = [];
