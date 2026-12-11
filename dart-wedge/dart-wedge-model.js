@@ -1227,24 +1227,50 @@ export function buildDartWedge() {
   rig.name = 'space-transit-rig';
   root.add(rig);
 
-  // 2A. Sculpted Dark-Graphite Under-Belly Cradle & Matching Ceramic Chin Trim
+  // 2A. Conformal Interlocking Dark-Graphite Cradle (SLOTS FLUSH onto BOTH Dart Wedge nose AND aft main thruster!)
   const sledGeo = loftSections([
-    { z: -1.16, y: 0.42, rx: 0.40, ry: 0.15, power: 3.2, bottomFlat: 0.72 },
-    { z: -0.58, y: 0.44, rx: 0.56, ry: 0.17, power: 3.2, bottomFlat: 0.74 },
-    { z:  0.34, y: 0.45, rx: 0.58, ry: 0.17, power: 3.2, bottomFlat: 0.74 },
-    { z:  0.96, y: 0.51, rx: 0.52, ry: 0.17, power: 3.0, bottomFlat: 0.68 },
-    { z:  1.44, y: 0.49, rx: 0.32, ry: 0.11, power: 2.8 },
-    { z:  1.64, y: 0.47, rx: 0.10, ry: 0.05, power: 2.4 },
+    { z: -1.58, y: 0.60, rx: 0.23, ry: 0.055, power: 3.4 },                  // kisses underside of central main nozzle flush!
+    { z: -1.10, y: 0.53, rx: 0.36, ry: 0.12,  power: 3.6, bottomFlat: 0.75 }, // sweeps smoothly up to hug aft engine cowl!
+    { z: -0.58, y: 0.44, rx: 0.54, ry: 0.17,  power: 4.0, bottomFlat: 0.80 },
+    { z:  0.58, y: 0.45, rx: 0.56, ry: 0.17,  power: 4.0, bottomFlat: 0.80 }, // y_top = 0.62 -> kisses bike floor!
+    { z:  1.08, y: 0.56, rx: 0.50, ry: 0.14,  power: 3.6, bottomFlat: 0.72 }, // y_top = 0.70 -> sweeps flush up bike nose!
+    { z:  1.68, y: 0.63, rx: 0.32, ry: 0.085, power: 3.2, bottomFlat: 0.65 }, // y_top = 0.715 -> zero gap!
+    { z:  2.16, y: 0.69, rx: 0.12, ry: 0.035, power: 2.8 },                   // tapers flush into cream nose tip!
   ], 30);
   const sledMesh = new THREE.Mesh(sledGeo, mats.graphite);
   sledMesh.castShadow = sledMesh.receiveShadow = true;
   rig.add(sledMesh);
 
-  const chinArmor = loftSections([
-    { z: 0.82, y: 0.45, rx: 0.46, ry: 0.13, power: 3.0 },
-    { z: 1.46, y: 0.46, rx: 0.26, ry: 0.08, power: 2.8 },
-  ], 20);
-  rig.add(new THREE.Mesh(chinArmor, mats.body));
+  // Twin Interlocking V-Notch Nose Cheek Jaws + Aft Engine Cradle Cheeks (front & back both visibly slot flush!)
+  for (const s of [-1, 1]) {
+    const jawCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.52, 0.68, 0.78),
+      new THREE.Vector3(s * 0.48, 0.71, 1.18),
+      new THREE.Vector3(s * 0.32, 0.72, 1.66),
+      new THREE.Vector3(s * 0.17, 0.72, 2.02),
+    ]);
+    rig.add(new THREE.Mesh(new THREE.TubeGeometry(jawCurve, 18, 0.036, 8, false), mats.graphite));
+    const lockBar = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.51, 0.715, 0.94),
+      new THREE.Vector3(s * 0.43, 0.735, 1.36),
+      new THREE.Vector3(s * 0.30, 0.740, 1.70),
+    ]);
+    rig.add(new THREE.Mesh(new THREE.TubeGeometry(lockBar, 12, 0.015, 6, false), mats.bronze));
+
+    // Aft Engine Cradle Receiver Rails hugging flush along the lower sides of the Dart's central main thruster!
+    const aftJaw = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.44, 0.63, -0.78),
+      new THREE.Vector3(s * 0.36, 0.67, -1.16),
+      new THREE.Vector3(s * 0.26, 0.67, -1.54),
+    ]);
+    rig.add(new THREE.Mesh(new THREE.TubeGeometry(aftJaw, 14, 0.032, 8, false), mats.graphite));
+    const aftTrim = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(s * 0.39, 0.695, -0.96),
+      new THREE.Vector3(s * 0.32, 0.705, -1.26),
+      new THREE.Vector3(s * 0.25, 0.700, -1.52),
+    ]);
+    rig.add(new THREE.Mesh(new THREE.TubeGeometry(aftTrim, 10, 0.014, 6, false), mats.bronze));
+  }
 
   // Ventral Docking Trough + 3 Pairs of Machined Bronze Hydraulic Capture Jaws (mate 1:1 with bike keel lugs!)
   rig.add(new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 1.66).translate(0, 0.54, 0.04), mats.darkVoid));
@@ -1253,12 +1279,12 @@ export function buildDartWedge() {
       rig.add(new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.052, 0.11).translate(s * 0.165, 0.555, lz), mats.bronze));
     }
   }
-  // Forward Space Rig Chin Micro-RCS Attitude Thruster Pods (spaceflight pitch/yaw control!)
+  // Forward Space Rig Chin Micro-RCS Attitude Thruster Pods recessed flush onto the swept V-jaw flanks!
   for (const s of [-1, 1]) {
-    const rcsPod = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.065, 0.16).rotateY(s * -0.28).translate(s * 0.41, 0.46, 1.18), mats.graphite);
-    const rcsN1  = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.03, 8).rotateZ(Math.PI * 0.5).translate(s * 0.455, 0.46, 1.18), mats.darkVoid);
-    const rcsN2  = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.03, 8).translate(s * 0.41, 0.495, 1.18), mats.darkVoid);
-    const rcsN3  = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.03, 8).translate(s * 0.41, 0.425, 1.18), mats.darkVoid);
+    const rcsPod = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.058, 0.15).rotateY(s * -0.26).translate(s * 0.46, 0.58, 1.16), mats.graphite);
+    const rcsN1  = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.03, 8).rotateZ(Math.PI * 0.5).translate(s * 0.50, 0.58, 1.16), mats.darkVoid);
+    const rcsN2  = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.03, 8).translate(s * 0.46, 0.612, 1.16), mats.darkVoid);
+    const rcsN3  = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.015, 0.03, 8).translate(s * 0.46, 0.548, 1.16), mats.darkVoid);
     rig.add(rcsPod, rcsN1, rcsN2, rcsN3);
   }
 
@@ -1290,9 +1316,9 @@ export function buildDartWedge() {
   rig.add(new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.09, 0.14).translate(0, 0.59, -0.86), mats.titanium));
   rig.add(new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.022, 0.03).translate(0, 0.62, -0.785), mats.cruiseGlow));
 
-  // 2B. Flat Modular Conformal Under-Belly Fuel-Cell Pack (replaces round cylinder — flush & angular!)
-  const bellyCell = buildFlatBellyCell(1.88, 0.86, 0.15, mats, mats.boostGlow);
-  bellyCell.position.set(0, 0.25, 0.08);
+  // 2B. Flush Recessed Conformal Under-Belly Fuel-Cell Pack (tucked cleanly INSIDE mid-belly bay — ZERO front or rear overhang!)
+  const bellyCell = buildFlatBellyCell(1.16, 0.78, 0.11, mats, mats.boostGlow);
+  bellyCell.position.set(0, 0.305, 0.00);
   rig.add(bellyCell);
 
   // 2C. Tight Swept-Delta Armored Wings + Flat Conformal Wing-Root Fuel Cells + Plumbed Square Scramjet Boosters!
