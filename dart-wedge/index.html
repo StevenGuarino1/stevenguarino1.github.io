@@ -86,7 +86,7 @@
         <button id="tIdle">Idle</button>
         <button id="tCruise" class="active">Cruise</button>
         <button id="tBurn">Max Burn</button>
-        <button id="tVecDemo">Vector Sweep</button>
+        <button id="tVecDemo" class="active">Vector Sweep</button>
       </div>
     </div>
 
@@ -186,7 +186,7 @@
     const tIdle = document.getElementById('tIdle'), tCruise = document.getElementById('tCruise'), tBurn = document.getElementById('tBurn'), tVecDemo = document.getElementById('tVecDemo');
     const tRider = document.getElementById('tRider'), tNight = document.getElementById('tNight'), tSpin = document.getElementById('tSpin');
 
-    let animating = false, animDir = -1, vecDemo = false;
+    let animating = false, animDir = -1, vecDemo = true;
 
     function applyDock(v) {
       dockSlider.value = Math.round(v * 100);
