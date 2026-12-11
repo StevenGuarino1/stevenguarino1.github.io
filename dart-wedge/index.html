@@ -103,8 +103,8 @@
 
     <div class="row" style="gap:10px;">
       <label class="tog"><input id="tRider" type="checkbox" checked />1.8m Rider</label>
-      <label class="tog"><input id="tNight" type="checkbox" />Night</label>
-      <label class="tog"><input id="tSpin" type="checkbox" />Spin</label>
+      <label class="tog"><input id="tNight" type="checkbox" checked />Night</label>
+      <label class="tog"><input id="tSpin" type="checkbox" checked />Spin</label>
     </div>
 
     <div id="status" class="status">Sealed Space Rig · Live 2D Vectoring Nozzles &amp; Spinning Turbines</div>
@@ -235,6 +235,7 @@
       hemi.intensity = n ? 0.22 : 0.78;
       scene.environmentIntensity = n ? 0.28 : 0.78;
     });
+    tNight.dispatchEvent(new Event('change'));
 
     const VIEWS = {
       iso:     [[4.5, 2.25, 4.3],   [0, 0.76, -0.05]],
@@ -278,9 +279,9 @@
         applyDock(cur);
       }
       if (vecDemo) {
-        craft.setVector(Math.sin(t * 2.2) * 0.85, Math.cos(t * 1.5) * 0.65);
+        craft.setVector(Math.sin(t * 0.85) * 0.85, Math.cos(t * 0.58) * 0.65);
       }
-      if (tSpin.checked) craft.root.rotation.y += dt * 0.32;
+      if (tSpin.checked) craft.root.rotation.y += dt * 0.11;
       craft.update(t, dt);
       controls.update();
       renderer.render(scene, camera);
