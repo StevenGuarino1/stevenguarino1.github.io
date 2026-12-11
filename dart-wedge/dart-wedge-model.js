@@ -523,11 +523,11 @@ export function buildPilotRider(mats) {
     return m;
   };
 
-  // 1. PELVIS & RECLINED RECUMBENT ANATOMICAL TORSO (rotX = -0.44 rad ~ 25 deg relaxed recumbent cockpit recline!)
-  const pelvisPos = new THREE.Vector3(0, 0.655, -0.36);
+  // 1. PELVIS & RECLINED RECUMBENT ANATOMICAL TORSO (rotX = -0.36 rad ~ 21 deg relaxed sport-recumbent!)
+  const pelvisPos = new THREE.Vector3(0, 0.610, -0.32);
   const torsoGrp = new THREE.Group();
   torsoGrp.position.copy(pelvisPos);
-  torsoGrp.rotation.x = -0.44;
+  torsoGrp.rotation.x = -0.36;
   rider.add(torsoGrp);
 
   // Contoured anatomical torso loft (along local +Z in loftSections -> rotateX(-PI/2) so +Z becomes +Y up spine!)
@@ -554,19 +554,19 @@ export function buildPilotRider(mats) {
     torsoGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.022, 0.11).translate(s * 0.135, 0.395, 0.0), mats.accent));
   }
 
-  // Pelvis seated hip base bridging cleanly into trousers on recumbent seat pan
-  const hipBase = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 10).scale(1.08, 0.78, 0.88), pantsMat);
-  hipBase.position.set(0, 0.650, -0.345);
+  // Pelvis seated hip base bridging cleanly into trousers on deeper recumbent seat pan
+  const hipBase = new THREE.Mesh(new THREE.SphereGeometry(0.132, 14, 10).scale(1.06, 0.76, 0.86), pantsMat);
+  hipBase.position.set(0, 0.605, -0.305);
   hipBase.castShadow = true;
   rider.add(hipBase);
 
-  // 2. NECK & SCULPTED GENERIC MALE HEAD (reclined comfortably under dome peak, pivots smoothly into turns!)
-  const neckBase = new THREE.Vector3(0, 1.045, -0.542);
-  const neckTop  = new THREE.Vector3(0, 1.095, -0.522);
+  // 2. NECK & SCULPTED GENERIC MALE HEAD (generous headroom under raised dome peak!)
+  const neckBase = new THREE.Vector3(0, 1.012, -0.468);
+  const neckTop  = new THREE.Vector3(0, 1.062, -0.448);
   rider.add(makeLimbSeg(neckBase, neckTop, 0.052, 0.047, skinMat, 12));
 
   const headGrp = new THREE.Group();
-  headGrp.position.set(0, 1.095, -0.522);
+  headGrp.position.set(0, 1.062, -0.448);
   rider.add(headGrp);
 
   // Cranium + tapered jaw/chin + subtle nose bridge + ears + sculpted short dark hair cap (clearly "a dude"!)
@@ -604,12 +604,12 @@ export function buildPilotRider(mats) {
   hairBack.rotation.x = -0.45;
   headGrp.add(hairTop, hairBack);
 
-  // 3. LEFT & RIGHT ARTICULATED ARMS (Exact 2-Bone IK: Reclined Shoulder -> Relaxed Elbow -> Swept Recumbent Grip!)
+  // 3. LEFT & RIGHT ARTICULATED ARMS (Exact 2-Bone IK: Shoulder -> Relaxed Elbow -> Swept Recumbent Grip!)
   for (const s of [-1, 1]) {
-    const pShoulder = new THREE.Vector3(s * 0.188, 0.985, -0.502);
-    const pGrip     = new THREE.Vector3(s * 0.310, 0.850, -0.060);
-    const pWrist    = new THREE.Vector3(s * 0.304, 0.852, -0.115);
-    const poleArm   = new THREE.Vector3(s * 0.35, -1.0, -0.15); // relaxed elbow drop clear of knees & coaming!
+    const pShoulder = new THREE.Vector3(s * 0.186, 0.955, -0.435);
+    const pGrip     = new THREE.Vector3(s * 0.295, 0.845,  0.040);
+    const pWrist    = new THREE.Vector3(s * 0.290, 0.848, -0.015);
+    const poleArm   = new THREE.Vector3(s * 0.30, -1.0, -0.15); // tucked cleanly inside sills, zero knee clip!
     const pElbow    = solveTwoBoneIK(pShoulder, pWrist, 0.285, 0.265, poleArm);
 
     addJoint(pShoulder, 0.062, jacketMat, 1.02, 0.96, 1.08);
@@ -633,26 +633,26 @@ export function buildPilotRider(mats) {
     rider.add(handGrp);
   }
 
-  // 4. LEFT & RIGHT ARTICULATED LEGS (Exact 2-Bone IK: Narrow Recumbent Stance Inside Tub -> Forward Pedals!)
+  // 4. LEFT & RIGHT ARTICULATED LEGS (Exact 2-Bone IK: Long Comfortable Recumbent Legroom -> Forward Pedals!)
   for (const s of [-1, 1]) {
-    const pHip    = new THREE.Vector3(s * 0.105, 0.650, -0.285);
-    const pAnkle  = new THREE.Vector3(s * 0.155, 0.635,  0.395);
-    const poleLeg = new THREE.Vector3(s * 0.16, 1.0, 0.10); // relaxed upward knee bend inside tub, 16 cm clear of grips!
-    const pKnee   = solveTwoBoneIK(pHip, pAnkle, 0.405, 0.385, poleLeg);
+    const pHip    = new THREE.Vector3(s * 0.102, 0.605, -0.250);
+    const pAnkle  = new THREE.Vector3(s * 0.145, 0.595,  0.545);
+    const poleLeg = new THREE.Vector3(s * 0.14, 1.0, 0.12); // comfortable knee bend, completely below & clear of arms!
+    const pKnee   = solveTwoBoneIK(pHip, pAnkle, 0.430, 0.410, poleLeg);
 
-    addJoint(pHip,   0.076, pantsMat);
-    addJoint(pKnee,  0.054, pantsMat);
-    const kPad = new THREE.Mesh(new THREE.SphereGeometry(0.050, 10, 8).scale(0.85, 0.95, 0.72), mats.graphite);
+    addJoint(pHip,   0.074, pantsMat);
+    addJoint(pKnee,  0.052, pantsMat);
+    const kPad = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8).scale(0.85, 0.95, 0.72), mats.graphite);
     kPad.position.copy(pKnee).add(new THREE.Vector3(0, 0.020, 0.016));
     rider.add(kPad);
-    addJoint(pAnkle, 0.040, gearMat);
+    addJoint(pAnkle, 0.038, gearMat);
 
-    rider.add(makeLimbSeg(pHip, pKnee, 0.078, 0.055, pantsMat));
-    rider.add(makeLimbSeg(pKnee, pAnkle, 0.052, 0.038, pantsMat));
+    rider.add(makeLimbSeg(pHip, pKnee, 0.076, 0.054, pantsMat));
+    rider.add(makeLimbSeg(pKnee, pAnkle, 0.050, 0.036, pantsMat));
 
-    // Sculpted Riding Boot planted cleanly against the angled forward recumbent footrest pedal!
+    // Sculpted Riding Boot planted cleanly against the angled forward recumbent footrest pedal (z = +0.58)!
     const bootGrp = new THREE.Group();
-    bootGrp.position.set(s * 0.155, 0.618, 0.412);
+    bootGrp.position.set(s * 0.145, 0.582, 0.562);
     bootGrp.rotation.x = -0.85; // toes angled up along the pedal plate!
     const ankleCol = new THREE.Mesh(new THREE.CylinderGeometry(0.040, 0.044, 0.08, 10).translate(0, 0.042, -0.034), gearMat);
     const footBody = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.054, 0.210).translate(0, 0.008, 0.012), gearMat);
@@ -819,32 +819,32 @@ export function buildDartWedge() {
   bike.name = 'dart-wedge-bike';
   root.add(bike);
 
-  // 1A. Sculpted Lofted Dart-Wedge Hull (recessed central recumbent cockpit floorpan from z = -0.66..+0.48)
+  // 1A. Sculpted Lofted Dart-Wedge Hull (deep, long recessed recumbent cockpit legwell from z = -0.60..+0.72!)
   const hullGeo = loftSections([
-    { z: -1.64, y: 0.65, rx: 0.06, ry: 0.05, power: 2.2 },
-    { z: -1.32, y: 0.63, rx: 0.22, ry: 0.14, power: 2.4, bottomFlat: 0.65 },
-    { z: -0.86, y: 0.60, rx: 0.34, ry: 0.18, power: 2.6, bottomFlat: 0.68 },
-    { z: -0.56, y: 0.49, rx: 0.36, ry: 0.10, power: 3.2, bottomFlat: 0.78 }, // recessed recumbent seat tub
-    { z:  0.00, y: 0.47, rx: 0.38, ry: 0.09, power: 3.2, bottomFlat: 0.80 }, // low flat legwell floor
-    { z:  0.48, y: 0.51, rx: 0.46, ry: 0.12, power: 2.8, bottomFlat: 0.75 }, // forward pedal bay
-    { z:  0.86, y: 0.58, rx: 0.54, ry: 0.18, power: 2.6, bottomFlat: 0.70 }, // nose cowl rises cleanly ahead of pedals
-    { z:  1.52, y: 0.55, rx: 0.37, ry: 0.13, power: 2.8, bottomFlat: 0.72 },
-    { z:  2.14, y: 0.53, rx: 0.16, ry: 0.075, power: 2.8, bottomFlat: 0.72 },
-    { z:  2.36, y: 0.52, rx: 0.05, ry: 0.032, power: 2.4 },
+    { z: -1.78, y: 0.65, rx: 0.06, ry: 0.05, power: 2.2 },
+    { z: -1.42, y: 0.63, rx: 0.22, ry: 0.14, power: 2.4, bottomFlat: 0.65 },
+    { z: -0.90, y: 0.60, rx: 0.36, ry: 0.18, power: 2.6, bottomFlat: 0.68 },
+    { z: -0.56, y: 0.44, rx: 0.39, ry: 0.08, power: 3.4, bottomFlat: 0.80 }, // deep recumbent seat floor (y_top = 0.52)
+    { z:  0.10, y: 0.44, rx: 0.41, ry: 0.08, power: 3.4, bottomFlat: 0.80 }, // long flat legwell floor
+    { z:  0.68, y: 0.45, rx: 0.47, ry: 0.08, power: 3.2, bottomFlat: 0.78 }, // deep forward pedal bay (zero toe clip!)
+    { z:  1.06, y: 0.57, rx: 0.52, ry: 0.17, power: 2.6, bottomFlat: 0.70 }, // nose cowl rises cleanly ahead of pedals
+    { z:  1.62, y: 0.55, rx: 0.35, ry: 0.12, power: 2.8, bottomFlat: 0.72 },
+    { z:  2.20, y: 0.53, rx: 0.15, ry: 0.070, power: 2.8, bottomFlat: 0.72 },
+    { z:  2.42, y: 0.52, rx: 0.05, ry: 0.032, power: 2.4 },
   ], 34);
   const hullMesh = new THREE.Mesh(hullGeo, mats.body);
   hullMesh.castShadow = hullMesh.receiveShadow = true;
   bike.add(hullMesh);
 
-  // Sculpted Ceramic Cockpit Side Coaming Bulwarks (frame the recessed recumbent legwell cleanly!)
+  // Sculpted Ceramic Cockpit Side Coaming Bulwarks (set wider at x = ±0.395 for roomy interior!)
   for (const s of [-1, 1]) {
     const coamGeo = loftSections([
-      { z: -0.82, y: 0.64, rx: 0.065, ry: 0.075, power: 2.8 },
-      { z: -0.30, y: 0.62, rx: 0.070, ry: 0.095, power: 3.0 },
-      { z:  0.44, y: 0.63, rx: 0.075, ry: 0.090, power: 3.0 },
-      { z:  0.82, y: 0.64, rx: 0.065, ry: 0.065, power: 2.8 },
+      { z: -0.84, y: 0.64, rx: 0.060, ry: 0.075, power: 2.8 },
+      { z: -0.30, y: 0.62, rx: 0.065, ry: 0.095, power: 3.0 },
+      { z:  0.54, y: 0.63, rx: 0.070, ry: 0.090, power: 3.0 },
+      { z:  0.96, y: 0.64, rx: 0.060, ry: 0.065, power: 2.8 },
     ], 16);
-    coamGeo.translate(s * 0.365, 0, 0);
+    coamGeo.translate(s * 0.395, 0, 0);
     const coam = new THREE.Mesh(coamGeo, mats.body);
     coam.castShadow = coam.receiveShadow = true;
     bike.add(coam);
@@ -862,10 +862,10 @@ export function buildDartWedge() {
   }
 
   const stripeGeo = loftSections([
-    { z: 0.62, y: 0.775, rx: 0.13, ry: 0.022, power: 2.4 },
-    { z: 0.92, y: 0.755, rx: 0.13, ry: 0.022, power: 2.4 },
-    { z: 1.56, y: 0.675, rx: 0.095, ry: 0.018, power: 2.4 },
-    { z: 2.22, y: 0.585, rx: 0.04, ry: 0.014, power: 2.2 },
+    { z: 0.86, y: 0.755, rx: 0.13, ry: 0.022, power: 2.4 },
+    { z: 1.12, y: 0.735, rx: 0.13, ry: 0.022, power: 2.4 },
+    { z: 1.66, y: 0.665, rx: 0.095, ry: 0.018, power: 2.4 },
+    { z: 2.28, y: 0.585, rx: 0.04, ry: 0.014, power: 2.2 },
   ], 16);
   bike.add(new THREE.Mesh(stripeGeo, mats.accent));
 
@@ -920,24 +920,24 @@ export function buildDartWedge() {
       new THREE.Vector3(s * 0.16, 0.43, -0.44),
     ]);
     bike.add(new THREE.Mesh(new THREE.TubeGeometry(brace, 10, 0.015, 6, false), mats.titanium));
-    // Forward Recumbent Footrest Pedal Assembly inside the narrow cockpit legwell (x = ±0.155, z = +0.42!)
-    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.026, 0.13).rotateX(-0.72).translate(s * 0.155, 0.605, 0.44), mats.titanium));
-    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.016, 0.11).rotateX(-0.72).translate(s * 0.155, 0.614, 0.432), mats.graphite));
-    bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.10, 8).rotateX(0.45).translate(s * 0.155, 0.56, 0.46), mats.bronze));
+    // Forward Recumbent Footrest Pedal Assembly inside the deep cockpit legwell (x = ±0.145, z = +0.58!)
+    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.026, 0.13).rotateX(-0.72).translate(s * 0.145, 0.565, 0.59), mats.titanium));
+    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.016, 0.11).rotateX(-0.72).translate(s * 0.145, 0.574, 0.582), mats.graphite));
+    bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.10, 8).rotateX(0.45).translate(s * 0.145, 0.525, 0.61), mats.bronze));
   }
 
-  // Reclined Recumbent Bucket Seat + Contoured Backrest + Headrest Bolster + Swept Steering Yoke
+  // Deeper Reclined Recumbent Bucket Seat + Contoured Backrest + Headrest Bolster + Swept Steering Yoke
   const seatPanGeo = loftSections([
-    { z: -0.60, y: 0.59, rx: 0.21, ry: 0.045, power: 2.6 },
-    { z: -0.34, y: 0.56, rx: 0.22, ry: 0.045, power: 2.6 },
-    { z: -0.08, y: 0.58, rx: 0.20, ry: 0.045, power: 2.6 }, // gentle front under-thigh bolster
+    { z: -0.56, y: 0.55, rx: 0.21, ry: 0.042, power: 2.6 },
+    { z: -0.30, y: 0.52, rx: 0.22, ry: 0.042, power: 2.6 },
+    { z: -0.04, y: 0.54, rx: 0.20, ry: 0.042, power: 2.6 },
   ], 18);
   bike.add(new THREE.Mesh(seatPanGeo, mats.seat));
 
-  // Reclined backrest (angled -0.44 rad matching torso!) + carbon shell backing + headrest pad
+  // Reclined backrest (angled -0.36 rad matching torso!) + carbon shell backing + headrest pad
   const backGrp = new THREE.Group();
-  backGrp.position.set(0, 0.59, -0.44);
-  backGrp.rotation.x = -0.44;
+  backGrp.position.set(0, 0.55, -0.40);
+  backGrp.rotation.x = -0.36;
   backGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.048).translate(0, 0.22, 0), mats.seat));
   backGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.028).translate(0, 0.22, -0.032), mats.graphite));
   backGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.11, 0.055).translate(0, 0.49, 0.012), mats.seat));
@@ -946,42 +946,41 @@ export function buildDartWedge() {
   }
   bike.add(backGrp);
 
-  // Swept-back Recumbent Handlebar Yoke (grips at x = ±0.31, y = 0.85, z = -0.06 — completely clear of knees!)
+  // Swept-back Recumbent Handlebar Yoke (grips at x = ±0.295, y = 0.845, z = +0.04 — generous arm & knee room!)
   const barCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.34, 0.84, -0.11),
-    new THREE.Vector3(-0.27, 0.86,  0.02),
-    new THREE.Vector3( 0.0,  0.86,  0.22),
-    new THREE.Vector3( 0.27, 0.86,  0.02),
-    new THREE.Vector3( 0.34, 0.84, -0.11),
+    new THREE.Vector3(-0.325, 0.835, -0.01),
+    new THREE.Vector3(-0.260, 0.855,  0.12),
+    new THREE.Vector3( 0.0,   0.855,  0.34),
+    new THREE.Vector3( 0.260, 0.855,  0.12),
+    new THREE.Vector3( 0.325, 0.835, -0.01),
   ]);
   bike.add(new THREE.Mesh(new THREE.TubeGeometry(barCurve, 22, 0.019, 8, false), mats.graphite));
-  // Machined steering stem & twin riser clamps rising cleanly from forward cowl deck (z = +0.24)
-  bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.044, 0.24, 12).rotateX(-0.25).translate(0, 0.74, 0.25), mats.bronze));
-  bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.070).translate(0, 0.845, 0.22), mats.titanium));
+  // Machined steering stem & twin riser clamps rising cleanly from forward cowl deck (z = +0.36)
+  bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.030, 0.044, 0.28, 12).rotateX(-0.25).translate(0, 0.72, 0.37), mats.bronze));
+  bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.032, 0.070).translate(0, 0.840, 0.34), mats.titanium));
   for (const s of [-1, 1]) {
-    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.045, 0.048).translate(s * 0.08, 0.865, 0.215), mats.graphite));
-    // Rubberized swept recumbent grip + switch pod + brake lever
-    bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.13, 10).rotateZ(Math.PI * 0.5).rotateY(s * 1.15).translate(s * 0.31, 0.85, -0.06), mats.seat));
-    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.046, 0.044).rotateY(s * 1.15).translate(s * 0.285, 0.86, 0.005), mats.graphite));
-    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.012, 0.018).rotateY(s * 0.95).translate(s * 0.33, 0.845, -0.02), mats.titanium));
+    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.045, 0.048).translate(s * 0.08, 0.860, 0.335), mats.graphite));
+    bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.13, 10).rotateZ(Math.PI * 0.5).rotateY(s * 1.15).translate(s * 0.295, 0.845, 0.04), mats.seat));
+    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.040, 0.046, 0.044).rotateY(s * 1.15).translate(s * 0.270, 0.855, 0.105), mats.graphite));
+    bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.012, 0.018).rotateY(s * 0.95).translate(s * 0.315, 0.840, 0.08), mats.titanium));
   }
   // Hooded anti-glare cockpit HUD binnacle positioned cleanly forward of yoke in pilot's line of sight!
   for (const s of [-1, 1]) {
-    bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.12, 6).rotateX(-0.18).translate(s * 0.09, 0.815, 0.34), mats.titanium));
+    bike.add(new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.012, 0.12, 6).rotateX(-0.18).translate(s * 0.09, 0.815, 0.46), mats.titanium));
   }
   const hudGrp = new THREE.Group();
-  hudGrp.position.set(0, 0.90, 0.33);
+  hudGrp.position.set(0, 0.90, 0.45);
   hudGrp.rotation.x = 0.36;
   hudGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.13, 0.032), mats.graphite));
   hudGrp.add(new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.016, 0.072).translate(0, 0.068, -0.034), mats.graphite));
   hudGrp.add(new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.096).rotateY(Math.PI).translate(0, 0, -0.018), mats.hudScreen));
   bike.add(hudGrp);
 
-  // Permanent Sleek Low-Profile Front Half-Canopy Windscreen (z = +0.12..+1.12)
+  // Permanent Sleek Low-Profile Front Half-Canopy Windscreen (raised +7 cm for extra headroom!)
   const windGeo = loftArch([
-    { z: 0.12, y: 0.65, rx: 0.455, ry: 0.59, power: 2.2 },
-    { z: 0.58, y: 0.66, rx: 0.410, ry: 0.40, power: 2.2 },
-    { z: 1.12, y: 0.64, rx: 0.260, ry: 0.11, power: 2.2 },
+    { z: 0.12, y: 0.65, rx: 0.455, ry: 0.66, power: 2.2 },
+    { z: 0.60, y: 0.66, rx: 0.415, ry: 0.45, power: 2.2 },
+    { z: 1.16, y: 0.64, rx: 0.260, ry: 0.11, power: 2.2 },
   ], 28, 0.018);
   bike.add(new THREE.Mesh(windGeo, mats.windGlass));
 
@@ -991,24 +990,22 @@ export function buildDartWedge() {
       return new THREE.Vector3(Math.sign(ca) * Math.pow(Math.abs(ca), 2 / 2.2) * rx, 0.65 + Math.pow(Math.abs(sa), 2 / 2.2) * ry, zPos);
     })
   );
-  bike.add(new THREE.Mesh(new THREE.TubeGeometry(mkBow(0.460, 0.595, 0.12), 26, 0.022, 8, false), mats.graphite));
-  bike.add(new THREE.Mesh(new THREE.TubeGeometry(mkBow(0.444, 0.580, 0.105), 26, 0.013, 8, false), mats.bronze));
+  bike.add(new THREE.Mesh(new THREE.TubeGeometry(mkBow(0.460, 0.665, 0.12), 26, 0.022, 8, false), mats.graphite));
+  bike.add(new THREE.Mesh(new THREE.TubeGeometry(mkBow(0.444, 0.650, 0.105), 26, 0.013, 8, false), mats.bronze));
 
   for (const s of [-1, 1]) {
     const wRail = new THREE.CatmullRomCurve3([
       new THREE.Vector3(s * 0.455, 0.65, 0.12),
-      new THREE.Vector3(s * 0.410, 0.66, 0.58),
-      new THREE.Vector3(s * 0.260, 0.64, 1.12),
+      new THREE.Vector3(s * 0.415, 0.66, 0.60),
+      new THREE.Vector3(s * 0.260, 0.64, 1.16),
     ]);
     bike.add(new THREE.Mesh(new THREE.TubeGeometry(wRail, 14, 0.016, 8, false), mats.graphite));
-    // Sleek contoured lower windscreen skirt rail tucked directly underneath wRail bridging into hull skin
     const skirtCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(s * 0.415, 0.625, 0.14),
-      new THREE.Vector3(s * 0.405, 0.635, 0.58),
-      new THREE.Vector3(s * 0.260, 0.625, 1.10),
+      new THREE.Vector3(s * 0.410, 0.635, 0.60),
+      new THREE.Vector3(s * 0.260, 0.625, 1.14),
     ]);
     bike.add(new THREE.Mesh(new THREE.TubeGeometry(skirtCurve, 14, 0.026, 8, false), mats.graphite));
-    // Machined bronze canopy-lock receiver lug at the windscreen bow base (mates directly onto Space Rig sill boss!)
     bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.044, 0.075).translate(s * 0.445, 0.648, 0.12), mats.bronze));
   }
 
@@ -1049,23 +1046,23 @@ export function buildDartWedge() {
   ], 0.068, 0.015);
   finGeo.rotateY(Math.PI * 0.5); // +X in shape maps cleanly to -Z (AFT!)
   const dorsalFin = new THREE.Mesh(finGeo, mats.accent);
-  dorsalFin.position.set(0, 0.62, -0.92);
+  dorsalFin.position.set(0, 0.62, -1.04);
   dorsalFin.castShadow = true;
   bike.add(dorsalFin);
 
   // Machined dorsal fin root fairing + upper turbine clamp cradle + spine fuel conduit + red tail strobe LED
-  bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.58).translate(0, 0.67, -1.18), mats.graphite));
-  bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.095, 0.42).translate(0, 0.96, -1.32), mats.titanium));
+  bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.075, 0.58).translate(0, 0.67, -1.30), mats.graphite));
+  bike.add(new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.095, 0.42).translate(0, 0.96, -1.44), mats.titanium));
   const dorsalPipe = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.68, -1.36),
-    new THREE.Vector3(0, 0.82, -1.44),
-    new THREE.Vector3(0, 0.96, -1.46),
+    new THREE.Vector3(0, 0.68, -1.48),
+    new THREE.Vector3(0, 0.82, -1.56),
+    new THREE.Vector3(0, 0.96, -1.58),
   ]);
   bike.add(new THREE.Mesh(new THREE.TubeGeometry(dorsalPipe, 10, 0.014, 6, false), mats.titanium));
-  bike.add(new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6).translate(0, 0.65, -1.65), mats.navRed));
+  bike.add(new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 6).translate(0, 0.65, -1.79), mats.navRed));
 
   const dorsalPod = buildCruiseTurbine(0.92, 0.150, mats, mats.cruiseGlow, 0);
-  dorsalPod.grp.position.set(0, 1.04, -1.28);
+  dorsalPod.grp.position.set(0, 1.04, -1.40);
   bike.add(dorsalPod.grp);
   cruiseTurbines.push(dorsalPod);
 
@@ -1229,22 +1226,22 @@ export function buildDartWedge() {
   rig.add(canopyPivot);
 
   const canopyGlassGeo = loftArch([
-    { z: -0.96, y: 0.00, rx: 0.395, ry: 0.30, power: 2.2 },
-    { z: -0.46, y: 0.00, rx: 0.455, ry: 0.56, power: 2.2 },
-    { z:  0.00, y: 0.00, rx: 0.455, ry: 0.59, power: 2.2 },
+    { z: -1.04, y: 0.00, rx: 0.395, ry: 0.38, power: 2.2 },
+    { z: -0.48, y: 0.00, rx: 0.455, ry: 0.63, power: 2.2 },
+    { z:  0.00, y: 0.00, rx: 0.455, ry: 0.66, power: 2.2 },
   ], 28, 0.018);
   canopyPivot.add(new THREE.Mesh(canopyGlassGeo, mats.glass));
 
   const rearCapGeo = loftArch([
-    { z: -1.10, y: -0.01, rx: 0.31, ry: 0.14, power: 2.2 },
-    { z: -0.96, y:  0.00, rx: 0.405, ry: 0.32, power: 2.2 },
+    { z: -1.16, y: -0.01, rx: 0.31, ry: 0.16, power: 2.2 },
+    { z: -1.04, y:  0.00, rx: 0.405, ry: 0.39, power: 2.2 },
   ], 24, 0.04);
   const rearCap = new THREE.Mesh(rearCapGeo, mats.graphite);
   rearCap.castShadow = true;
   canopyPivot.add(rearCap);
 
   for (const s of [-1, 1]) {
-    canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.055, 1.08).translate(s * 0.452, 0.0, -0.52), mats.graphite));
+    canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.055, 1.14).translate(s * 0.452, 0.0, -0.55), mats.graphite));
     // Machined titanium canopy actuator attachment clevis + forward interlock fork pin
     canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.055, 0.095).translate(s * 0.468, 0.0, -0.56), mats.titanium));
     canopyPivot.add(new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.052, 0.075).translate(s * 0.465, 0.0, -0.01), mats.bronze));
@@ -1252,15 +1249,15 @@ export function buildDartWedge() {
   const rearBow = new THREE.CatmullRomCurve3(
     Array.from({ length: 19 }, (_, i) => {
       const a = (i / 18) * Math.PI, ca = Math.cos(a), sa = Math.sin(a);
-      return new THREE.Vector3(Math.sign(ca) * Math.pow(Math.abs(ca), 2 / 2.2) * 0.460, Math.pow(Math.abs(sa), 2 / 2.2) * 0.595, -0.01);
+      return new THREE.Vector3(Math.sign(ca) * Math.pow(Math.abs(ca), 2 / 2.2) * 0.460, Math.pow(Math.abs(sa), 2 / 2.2) * 0.665, -0.01);
     })
   );
   canopyPivot.add(new THREE.Mesh(new THREE.TubeGeometry(rearBow, 26, 0.020, 8, false), mats.graphite));
 
   const spineCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0.31, -0.96),
-    new THREE.Vector3(0, 0.565, -0.46),
-    new THREE.Vector3(0, 0.598, -0.02),
+    new THREE.Vector3(0, 0.39, -1.04),
+    new THREE.Vector3(0, 0.635, -0.48),
+    new THREE.Vector3(0, 0.668, -0.02),
   ]);
   canopyPivot.add(new THREE.Mesh(new THREE.TubeGeometry(spineCurve, 14, 0.022, 8, false), mats.accent));
 
