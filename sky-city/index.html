@@ -2707,7 +2707,7 @@
       hint.textContent = "Move the mouse to look around · W A S D to walk · Shift to hurry · G to fly · F to interact · Esc for settings";
     }
     // Spawn inside the Stanford Torus by default; ?skycity=1 / ?torus=0 / ?spawn=* starts in Sky City (South Market).
-    const wantSkyStart = !/[?&]torus=1/.test(location.search); // public: start in Sky City (?torus=1 = torus)
+    const wantSkyStart = /[?&](skycity=1|torus=0|spawn=|island=1)/.test(location.search);
     if (here === regions.lobby && !/[?&]start=lobby/.test(location.search)) {
       const ts = !wantSkyStart ? here.api?.torusStart : null;
       if (ts) {
@@ -58503,7 +58503,7 @@ function makeWedge({ R, me, toast, world, night, variant = 'A' }) {
     const lob = regions.lobby;
     // ?island=1 starts on the gallery deck; ?skycity=1 / ?torus=0 / ?spawn=* starts in Sky City;
     // otherwise spawn inside the Stanford Torus (Meridian Town Waterfront).
-    const wantSkyCity = !/[?&]torus=1/.test(location.search); // public: start in Sky City
+    const wantSkyCity = /[?&](skycity=1|torus=0|spawn=)/.test(location.search);
     const sp = /[?&]island=1/.test(location.search)
       ? lob.def.spots.deck
       : (!wantSkyCity && lob.api.torusStart) ? lob.api.torusStart : (lob.api.cityStart ?? lob.def.spots.lander);
