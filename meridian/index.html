@@ -1084,18 +1084,8 @@ SOFTWARE.
                 vec2 corner=max(abs(pond-vec2(0.,1.))-vec2(3.5,1.5),vec2(0.));
                 shore=min(15.-length(corner),min(length(pond+vec2(11.,5.)),
                   min(length(pond-vec2(10.,4.)),length(pond-vec2(6.,-11.))))-2.8);
-                // Signed distance to the rotated, round-ended plinth.
-                vec2 base=mat2(.523366,-.852108,.852108,.523366)*(pWater-vec2(204.,53.3));
-                base.x-=clamp(base.x,-3.25,3.25);
-                shore=min(shore,length(base)-2.5);
-                // Match the bronze fountain's single impact point in Lotus Park.
-                vec2 offset=pWater-vec2(199.85,63.1);
-                float drop=length(offset);
-                float rings=sin(12.8*drop-uClock*7.1+crest*1.33);
-                float falloff=1.-smoothstep(.28,2.73,drop);
-                slope=slope*.79+offset/max(.02,drop)*rings*falloff*.49;
-                foam=(1.-smoothstep(.16,.57,drop+crest*.32))*.85+
-                  pow(max(0.,rings),5.)*falloff*.4;
+                // Only wind ripples cross the reflecting pool beneath the birds.
+                slope*=.43;
               }else if(bowl<.5){
                 vec2 channel=pWater-vec2(-72.,6.);
                 float limit=(1.-length(channel/vec2(88.32,52.48)))*60.;
@@ -4760,7 +4750,7 @@ return foodPrinter;})(THREE);
       surface('paver',mat);return mat;
     }
 
-    // The same cast lion mask crowns the entrance and faces Lotus Park.
+    // The cast lion mask remains above the Helix entrance.
     function lionMask(){
       const k=detailKit(),{bud,orb,line,face}=k;
       const hollow=0x361e1c,bronze=0xb76a30,gold=0xf1ac51,flank=0xd58c3c,sand=0xffd691;
@@ -4809,107 +4799,273 @@ return foodPrinter;})(THREE);
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*parkDusk*.37;');
     };
-    const lionSite={x:204,z:53.3,angle:-1.02};
-    function lotusLion(g){
-      const {x,z,angle}=lionSite;
-      const plinth=new THREE.Group();plinth.position.set(x,0,z);plinth.rotation.y=angle;g.add(plinth);
-      slab(plinth,0,.71,0,11.8,.44,5.35,2.64,teal);
-      slab(plinth,0,.99,0,11.55,.12,5.13,2.54,trim);
-      slab(plinth,0,1.23,0,11.21,.36,4.84,2.39,graphite);
-      slab(plinth,0,1.46,0,11.31,.11,4.89,2.41,lamps);
-      slab(plinth,0,1.58,0,11.47,.15,5,2.47,trim);
-      const k=detailKit(),{orb,bud,round,face}=k;
-      const bronze=0xba6c2e,ochre=0xde9445,warm=0xf1b65a,umber=0x763e22;
-      const V=(...v)=>new THREE.Vector3(...v);
-      function taper(a,b,r,t,c){
-        const [x,y,z]=b.map((u,i)=>u-a[i]),h=Math.hypot(x,y,z);
-        round(t,r,h,a[0]+x/2,a[1]+y/2,a[2]+z/2,c,0,Math.atan2(z,y),-Math.asin(x/h),8);
+
+    // The Great Migration, adapted from the approved asset-lab/lament study.
+    // Its random stream is isolated from trees, traffic and neighbours.
+    const migrationSite={x:207.4,z:51.7,angle:-1.44,scale:1/55};
+    const migrationEcho=[];
+    function lotusMigration(parent){
+      const T=THREE;
+      const {x,z,angle,scale}=migrationSite;
+      const group=new T.Group();
+      group.name='The Great Migration';
+      group.position.set(x,.56,z);group.rotation.y=angle;
+      group.scale.setScalar(scale);parent.add(group);
+      const spreadAt=y=>.257+.743*smooth(504,1370,y);
+      const {sin,cos,PI,max,min,floor}=Math;
+      const V=(...a)=>new T.Vector3(...a), sat=x=>min(1,max(0,x));
+      function smooth(a,b,x){const t=sat((x-a)/(b-a));return t*t*(3-2*t)}
+      const mix=(a,b,t)=>a+(b-a)*t, blend=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t));
+      const clr=hex=>new T.Color(hex).toArray();
+      const tint=(a,k)=>a.map(x=>k*x);
+      const mat=(roughness=.46,metalness=.035)=>new T.MeshStandardMaterial({vertexColors:true,flatShading:true,roughness:Math.max(.72,roughness),metalness,side:T.DoubleSide});
+      function curve(a,u,soft=false){
+       const i=min(a.length-2,max(0,floor(u))),t=sat(u-i),s=1-t;
+       const A=a[max(0,i-1)],B=a[i],C=a[i+1],D=a[min(a.length-1,i+2)];
+       const h=soft?s*s*s/6:-.5*s*s*t,j=soft?t*t*t/6:-.5*s*t*t;
+       const b=soft?(4-6*t*t+3*t*t*t)/6:s-2*h+j;
+       const c=1-h-j-b;
+       return B.map((v,k)=>A[k]*h+v*b+C[k]*c+D[k]*j)
       }
-      // Loft the rib cage, waist and haunches on a rising back.
-      const ribs=[[-3,5.87,1.67,1.1],[-1.84,5.95,1.87,1.58],[-.62,5.77,1.69,1.44],
-        [.8,5.82,1.31,1.17],[1.68,5.97,1.12,1.07],[2.81,5.79,1.36,1.28],[3.68,5.62,.86,.89],[3.97,5.63,.16,.24]];
-      function vertex([x,y,h,d],i){
-        const a=i*Math.PI/6;
-        return [x,y+h*Math.cos(a),d*Math.sin(a)];
+      // Indexed parametric patches are combined by finish. Closed seams share normals.
+      class Batch{
+       constructor(parent,material,name){this.parent=parent;this.material=material;this.name=name;this.pos=[];this.rgb=[];this.idx=[];this.pairs=[]}
+       patch(w,h,fn,flip=false,wrap=false){
+        const base=this.pos.length/3;
+        for(let j=0;j<=h;j++)for(let i=0;i<=w;i++){
+         const [x,y,z,r,g,b]=fn(i/w,j/h);
+         this.pos.push(x,y,z);this.rgb.push(r,g,b);
+         const a=base+j*(w+1)+i,b0=a-w-2;
+         if(i*j)if(flip)this.idx.push(b0,a,b0+1,b0,a-1,a);else this.idx.push(b0,b0+1,a,b0,a,a-1);
+         if(wrap&&i===w)this.pairs.push([a-w,a]);
+        }
+        return base
+       }
+       close(){
+        if(!this.pos.length)return;
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute(this.pos,3));
+        geo.setAttribute('color',new T.Float32BufferAttribute(this.rgb,3));
+        geo.setIndex(this.idx);geo.computeVertexNormals();
+        const n=geo.attributes.normal;
+        for(const [a,b] of this.pairs){
+         const v=V().fromBufferAttribute(n,a).add(V().fromBufferAttribute(n,b)).normalize();
+         n.setXYZ(a,...v);n.setXYZ(b,...v)
+        }
+        const obj=new T.Mesh(geo,this.material);obj.name=this.name;obj.castShadow=obj.receiveShadow=true;
+        this.parent.add(obj);return obj
+       }
       }
-      for(let j=1;j<ribs.length;j++)for(let i=0;i<12;i++){
-        const a=vertex(ribs[j-1],i),b=vertex(ribs[j-1],i+1),c=vertex(ribs[j],i),d=vertex(ribs[j],i+1);
-        const color=i===0||i===11?warm:i>3&&i<8?bronze:ochre;
-        face(a,b,c,color);face(c,b,d,color);
+      // Swept sections with a parallel-transport frame and an optional carved profile.
+      function sweep(batch,path,col,steps=36,sides=8,axis=[0,0,1],profile){
+       let w=V(...axis),n,b,pt;
+       batch.patch(sides,steps,(u,v)=>{
+        if(!u){
+         pt=path(v);
+         const f=V(...path(min(1,v+.0002))).sub(V(...path(max(0,v-.0002)))).normalize();
+         b=V().crossVectors(f,w).normalize();n=V().crossVectors(b,f).normalize();w=n;
+        }
+        const [x,y,z,r,l=r]=pt,a=u*PI*2;
+        const [dr,db,color]=profile?profile(a,v,pt):[r*cos(a),l*sin(a),typeof col==='function'?col(v):col];
+        return [x+n.x*dr+b.x*db,y+n.y*dr+b.y*db,z+n.z*dr+b.z*db,...color];
+       },false,true)
       }
-      function paw(x,z){
-        orb(x,2.14,z,.51,.61,.45,ochre);
-        orb(x-.29,1.99,z,.84,.42,.57,bronze);
-        for(const i of [-1,0,1])orb(x-.81+.08*Math.abs(i),1.875,z+.34*i,.42,.31,.226,warm);
+
+      // Each swallow is sculpted in a local frame, beak forward on Y, back on Z.
+      // The wings have a ridged leading edge and deeply split, swept outer feathers.
+      function swallow(lift){
+       const positions=[],colors=[];
+       function face(a,b,c,tone=1){
+        positions.push(...a,...b,...c);
+        for(let i=0;i<3;i++)colors.push(tone,tone,tone)
+       }
+       const beak=[0,.673,.1],crown=[0,.43,.164],chin=[0,.409,.012];
+       const top=[0,.074,.124],keel=[0,.065,-.111],tail=[0,-.374,.011];
+       for(const s of [-1,1]){
+        const eye=[.083*s,.382,.069],breast=[.115*s,.155,.013],hip=[.045*s,-.286,0];
+        face(beak,crown,eye,1.34);face(beak,eye,chin,.92);
+        face(crown,top,eye);face(eye,top,breast);face(eye,breast,chin,1.2);
+        face(keel,chin,breast,.89);face(top,tail,hip,.77);face(top,hip,breast,1.1);
+        face(keel,breast,hip);face(keel,hip,tail,.82);
+        const tip=[s*.245,-.793,.094],fork=[s*.134,-.46,.029];
+        face(tail,hip,fork,.97);face(tail,fork,tip,1.19);
+        function wing(x,y,z){return [s*x*(1-.11*lift*lift),y,z+lift*x]}
+        const a=wing(.062,.167,.057),b=wing(.062,-.113,.028);
+        const elbow=wing(.34,.264,.21),ridge=wing(.38,.098,.18);
+        const back=wing(.321,-.113,.085),wrist=wing(.663,.11,.202);
+        const end=wing(1,-.272,.081),cut=wing(.67,-.139,.070);
+        const point=wing(.848,-.31,.014),inner=wing(.571,-.165,.062);
+        const barb=wing(.659,-.294,-.008);
+        face(a,b,ridge,1.02);face(a,ridge,elbow,1.40);face(b,back,ridge,.76);
+        face(elbow,ridge,wrist,1.22);face(ridge,back,inner,.95);
+        face(ridge,inner,cut,.77);face(ridge,cut,wrist,1.11);
+        face(wrist,cut,end,1.36);face(cut,inner,point,.95);face(inner,back,barb,.8)
+       }
+       const geo=new T.BufferGeometry();
+       geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+       geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+       geo.computeVertexNormals();
+       return geo
       }
-      for(const s of [-1,1]){
-        const fx=s>0?-2.63:-1.53;
-        orb(-2.13,5.3,s*.86,1.03,1.89,.84,ochre,0,0,0,.22);
-        taper([-2.11,4.71,s*.92],[fx,2.09,s*1.13],.69,.365,ochre);
-        paw(fx,1.13*s);
+
+      function migration(scene){
+       const route=new T.CatmullRomCurve3([
+        V(245,150,-166),V(-267,427,187),V(-649,795,229),V(-495,1150,-218),
+        V(33,1355,-415),V(570,1510,-299),V(748,1822,1),V(536,2100,306),
+        V(69,2305,427),V(-445,2501,508),V(-920,2753,510)
+       ]);
+       route.arcLengthDivisions=480;
+       const path=t=>route.getPointAt(t);
+       const vertical=V(0,1,0);
+       function frame(t){
+        const p=path(t),f=route.getTangentAt(t);
+        const r=V().crossVectors(f,vertical).normalize();
+        const b=V().crossVectors(r,f).normalize();
+        return {p,f,r,b}
+       }
+       const bronze=clr(0x337a71),copper=clr(0x84cfb1),gold=clr(0xffd17b);
+       // The curved bronze wake rises off the plinth in three tapered blades.
+       const support=new Batch(scene,mat(.45,.22),'Wake');
+       function ribbon(n,span,blade){
+        support.patch(5,n,(u,t)=>[...blade(t,u*2-1).toArray(),
+         ...blend(tint(bronze,.51),copper,.12+.34*sin(PI*u)+.16*cos(4*PI*u))]);
+        for(const edge of [-1,1]){
+         sweep(support,t=>[...blade(t,edge).toArray(),span*(1-t)+1.6],gold,n,3)
+        }
+       }
+       // Guide the seams through the pool and around one another before the wind
+       // picks them up. Width vectors at the waterline follow each spiral.
+       for(let i=0;i<3;i++){
+        const duration=[.74,.43,.36][i];
+        const bases=[
+         [[-1230,-29,-731,-4,2,-2],[-860,20,-1135,-96,11,-151],[-231,75,-1170,-12,19,-188],
+          [305,110,-944,115,36,-127],[506,133,-568,191,51,15],[355,201,-261,98,118,75]],
+         [[1340,-37,500,3,-4,8],[1140,10,996,136,3,166],[525,57,1133,16,19,248],
+          [101,97,935,-178,32,150],[76,131,583,-202,77,0],[268,210,269,-117,101,-86]],
+         [[-714,-20,1330,-6,0,3],[-1124,14,920,-123,10,103],[-1132,35,360,-182,21,-11],
+          [-791,74,-184,-88,41,-137],[-415,95,-278,-13,39,-149],[-133,105,-195,89,50,-112]]
+        ][i];
+        const knots=[...bases,...Array.from({length:16},(_,k)=>{
+         const t=(k+1)/16,{p,r,b}=frame(duration*t);
+         const a=i*2.094+.75-t*1.4;
+         const d=[75,338,133][i]*(1-t)**.74;
+         const side=r.clone().multiplyScalar(cos(a)).addScaledVector(b,sin(a));
+         p.addScaledVector(side,d);
+         const angle=[1.1,1.24,-.29][i]+t*3.8;
+         const span=(1-t)**1.1*[178,148,126][i];
+         const width=r.multiplyScalar(cos(angle)*span).addScaledVector(b,sin(angle)*span);
+         return [...p.toArray(),...width.toArray()]
+        })];
+        const rail=t=>curve(knots,t*(knots.length-1),true);
+        ribbon([65,46,40][i],7,(t,u)=>{
+         const [x,y,z,dx,dy,dz]=rail(t);
+         const p=V(x,y,z),width=V(dx,dy,dz);
+         const tangent=V(...rail(Math.min(t+.002,1))).sub(V(...rail(Math.max(0,t-.002)))).normalize();
+         const bulge=V().crossVectors(tangent,width);
+         return p.addScaledVector(width,u).addScaledVector(bulge,.39*(1-u*u)*(i===0?1:-1))
+        })
+       }
+       const wake=support.close();
+       const pos=wake.geometry.attributes.position;
+       // Narrow the bronze roots to fit the pond between the jetty and islands.
+       // Above the canopy retain the full proportions of the approved study.
+       for(let i=0;i<pos.count;i++){
+        const k=spreadAt(pos.getY(i));
+        pos.setXYZ(i,k*pos.getX(i),pos.getY(i),k*pos.getZ(i));
+       }
+       wake.geometry.computeVertexNormals();
+       let seed=785;
+       function random(){seed=(1664525*seed+1013904223)>>>0;return seed/4294967296}
+       const poses=[[],[],[]];
+       const total=213,placed=[];
+       for(let n=0;n<total;n++){
+        const q=(n+random()*.6)/total;
+        const t=.103+.897*(q*.8+.2*q**9);
+        const {p,f,r,b}=frame(t);
+        const scatter=smooth(.62,.95,t),exit=1-.85*smooth(.88,1,t);
+        const spread=(236+167*smooth(.03,.42,t)+144*scatter)*exit;
+        const span=(81+42*random())*(1+.09*scatter)*(.6+.4*spreadAt(p.y));
+        let best=0,chosen;
+        for(let attempt=0;attempt<25;attempt++){
+         const a=n*2.399963+random()*6.28;
+         const distance=spread*(.25+.75*random());
+         const roll=.95*sin(t*8);
+         const side=distance*cos(a),height=distance*.78*sin(a);
+         const candidate=p.clone()
+          .addScaledVector(r,side*cos(roll)-height*sin(roll))
+          .addScaledVector(b,height*cos(roll)+side*sin(roll));
+         let score=Infinity;
+         for(let i=Math.max(0,n-63);i<n;i++){
+          const d=candidate.clone().sub(placed[i]);
+          const spatial=d.length();
+          d.z*=.34;
+          score=Math.min(score,spatial*.78,d.length());
+         }
+         if(score>best){best=score;chosen=candidate}
+         if(best>span*1.12)break
+        }
+        // The four leaders break from the flock and leave clear gaps around
+        // the last golden silhouette against the limb of Earth.
+        const lead=n-(total-4);
+        if(lead>=0)p.fromArray([[-610,2498,368],[-781,2587,433],[-750,2775,516],[-946,2750,510]][lead]);
+        else p.copy(chosen);
+        placed.push(p);
+        const k=spreadAt(p.y);
+        p.x*=k;p.z*=k;
+        const bank=.83*sin(12*t)+1.34*(random()-.5);
+        f.addScaledVector(b,.6*(random()-.5)).addScaledVector(r,.71*(random()-.5)).normalize();
+        if(lead===3)f.set(-.90,.43,.03).normalize();
+        const wing=r.multiplyScalar(cos(bank)).addScaledVector(b,sin(bank)).projectOnPlane(f).normalize();
+        if(lead===3)wing.set(.43,.90,.33).projectOnPlane(f).normalize();
+        const normal=V().crossVectors(wing,f);
+
+        const transform=new T.Matrix4().makeBasis(wing,f,normal).scale(V(span,span,span)).setPosition(p);
+        const weather=blend(bronze,copper,.3+random()*.7);
+        const color=blend(weather,gold,smooth(.36,.81,t+.22*(random()-.5)));
+        poses[n%3].push({transform,color})
+       }
+       const metal=new T.MeshStandardMaterial({side:T.DoubleSide,flatShading:true,vertexColors:true,metalness:.21,roughness:.54});
+       poses.forEach((items,k)=>{
+        const flock=new T.InstancedMesh(swallow([.47,.10,-.31][k]),metal,items.length);
+        flock.name='Swallows';
+        items.forEach(({transform,color},i)=>{
+         flock.setMatrixAt(i,transform);
+         flock.setColorAt(i,new T.Color(...color))
+        });
+        flock.castShadow=true;
+        scene.add(flock)
+       })
       }
-      // Weight on the far hind leg and both forepaws.
-      orb(2.5,5.27,-.78,1.12,1.67,.79,ochre,0,0,0,-.42);
-      taper([2.07,4.34,-.88],[3.54,3.24,-1],.69,.48,bronze);
-      taper([3.54,3.24,-1],[3.35,2.07,-1.1],.48,.36,ochre);
-      paw(3.35,-1.1);
-      orb(2.54,5.53,1.26,1.06,1.33,1.59,ochre,0,.25,-.21);
-      taper([2.28,5.58,2.14],[4.01,5.84,2.92],.66,.46,bronze);
-      orb(4.02,5.83,2.91,.48,.48,.51,ochre);
-      // Relax the lifted paw under the hock. The toes follow the pastern.
-      taper([4.02,5.83,2.91],[4.72,4.59,3.44],.405,.31,ochre);
-      orb(4.71,4.58,3.44,.35,.4,.36,ochre);
-      taper([4.72,4.64,3.43],[4.64,4.22,3.56],.31,.39,bronze);
-      orb(4.65,4.21,3.56,.43,.48,.465,bronze,0,0,0,-.22);
-      for(const i of [-1,0,1])orb(4.49+.065*Math.abs(i),3.91+.075*Math.abs(i),3.62+i*.28,.243,.324,.213,warm,0,0,0,-.31);
-      const tail=new THREE.CatmullRomCurve3([V(3.31,6.07,0),V(5.35,5.93,-.65),V(6.54,6.66,-.42),
-        V(6.72,8.51,.03),V(5.68,9.61,.37),V(4.62,9.32,.36),V(4.47,8.53,.21)]);
-      const curve=tail.getPoints(28);
-      for(let i=1;i<curve.length;i++)taper(curve[i-1].toArray(),curve[i].toArray(),.279-i*.003,.28-i*.003,ochre);
-      bud(4.57,8.26,.19,.45,.82,.38,umber,0,0,0,.27);
-      bud(4.72,8.01,.38,.28,.66,.25,bronze,0,0,0,.55);
-      orb(-2.63,6.06,0,2,2.18,1.87,umber);
-      const body=new THREE.Mesh(k.bake(),gilded),head=new THREE.Mesh(maskGeometry,gilded);
-      head.position.set(-3.02,7.15,.14);head.rotation.y=-.52;
-      body.castShadow=head.castShadow=body.receiveShadow=head.receiveShadow=true;
-      plinth.add(body,head);
-      // Clear water from a recessed fitting under the raised haunch. The
-      // ballistic stream lands out in the pond, clear of the plinth.
-      const arc=(u,p=V())=>p.set(2.3+3.88*u,4.69+2.11*u-6.24*u*u,.74+7.91*u);
-      const fall=new THREE.CatmullRomCurve3(Array.from({length:13},(_,i)=>arc(i/12)));
-      const water=new THREE.Mesh(new THREE.TubeGeometry(fall,32,.137,7),new THREE.MeshStandardMaterial({
-        color:0xa3ece7,emissive:0x398c90,roughness:.12,metalness:.24,transparent:true,opacity:.84,depthWrite:false}));
-      plinth.add(water);
-      const drops=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1),new THREE.MeshBasicMaterial({color:0xd2fffc}),64);
-      const rim=new THREE.InstancedMesh(new THREE.TorusGeometry(1,.025,4,32),new THREE.MeshBasicMaterial({
-        color:0x9eeeef,transparent:true,opacity:.5,depthWrite:false}),3);
-      const bead=new THREE.Object3D(),hit=arc(1);
-      for(const m of [drops,rim]){
-        m.userData.dynamicShadow=m.userData.independent=true;
-        plinth.add(m);
-      }
-      station.spray=t=>{
-        for(let i=0;i<64;i++){
-          const a=i*2.4,u=(t*(i<16?.88:1.39)+i*.618)%1;
-          if(i<16){
-            arc(u,bead.position);bead.position.x+=.115*Math.cos(a);bead.position.z+=.115*Math.sin(a);
-            bead.scale.setScalar(.068+.03*u);
-          }else{
-            const r=(.2+u)*(.63+.39*Math.sin(i*14));
-            bead.position.set(hit.x+Math.cos(a)*r,.56+u*(1-u)*(2.11+Math.sin(i*9)),hit.z+Math.sin(a)*r);
-            bead.scale.set(.061,.094,.061);
+
+      migration(group);
+      // A few silhouettes feed the existing low-resolution water reflection.
+      group.updateMatrix();
+      const matrix=new T.Matrix4(),color=new T.Color();
+      for(const part of group.children){
+        part.material.onBeforeCompile=shader=>{
+          shader.uniforms.parkDusk=evening;
+          shader.fragmentShader='uniform float parkDusk;\n'+shader.fragmentShader.replace(
+            '#include <emissivemap_fragment>',
+            '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*(.23+parkDusk*.35);');
+        };
+        const a=part.geometry.attributes.position;
+        if(part.isInstancedMesh){
+          for(let i=0;i<part.count;i+=2){
+            part.getMatrixAt(i,matrix);matrix.premultiply(group.matrix);
+            part.getColorAt(i,color);
+            const pt=(x,y)=>V(x,y,0).applyMatrix4(matrix).toArray();
+            migrationEcho.push([pt(-1,-.18),pt(0,.46),pt(1,-.18),color.getHex()]);
           }
-          bead.updateMatrix();drops.setMatrixAt(i,bead.matrix);
+        }else{
+          const c=part.geometry.attributes.color,idx=part.geometry.index;
+          const pt=j=>V().fromBufferAttribute(a,j).applyMatrix4(group.matrix).toArray();
+          for(let j=0;j<idx.count;j+=3){
+            const k=idx.getX(j);
+            if(color.fromBufferAttribute(c,k).r>.7)continue;
+            migrationEcho.push([pt(k),pt(idx.getX(j+1)),pt(idx.getX(j+2)),color.getHex()]);
+          }
         }
-        for(let i=0;i<3;i++){
-          const r=.47+1.51*((t*.56+i/3)%1);
-          bead.rotation.x=-Math.PI/2;bead.scale.set(r,r,.24);
-          bead.position.copy(hit);bead.position.y=.597;
-          bead.updateMatrix();rim.setMatrixAt(i,bead.matrix);
-        }
-        bead.rotation.x=0;drops.instanceMatrix.needsUpdate=rim.instanceMatrix.needsUpdate=true;
-      };
-      station.spray(0);
+      }
     }
     const station={doors:[],panes:[],switches:{},height:0,state:'parked',open:0,elapsed:0};
     const ringHeight=2200-820; // R_MAJOR - R_INNER in 38a-torus-core.js
@@ -5854,7 +6010,7 @@ return foodPrinter;})(THREE);
       }
       rest(206,32,-1,true);rest(171.5,62,-1);rest(225,9,1,true);
       for(const [x,z,w] of [[178,21,14],[190,82,18],[227,82,13],[224,-10,17],[175,76,13],[213,12,8],[163,36,6],[241,55,5]])flowers(x,z,w);
-      lotusLion(g);
+      lotusMigration(g);
       // The little free library faces the reading tables.
       deck(-140,-49,6,4);
       part(g,-140,1.68,-49,4.6,2.4,.7,teal);
@@ -10769,7 +10925,6 @@ const ring=(()=>{
     const foundry   = (typeof TORUS_BUILD_FOUNDRY   === "function") ? TORUS_BUILD_FOUNDRY(ctx, shared)   : null;
     const westgate  = (typeof TORUS_BUILD_WESTGATE  === "function") ? TORUS_BUILD_WESTGATE(ctx, shared)  : null;
     const fleet     = (typeof TORUS_BUILD_FLEET     === "function") ? TORUS_BUILD_FLEET(ctx, env)        : null;
-    const oneill    = (typeof TORUS_BUILD_ONEILL    === "function") ? TORUS_BUILD_ONEILL(ctx, env)       : null;
     // 3. Bake All Shared InstancedMeshes
     const bakeBoxes = (arr, mat, order, shadow = true) => {
       if (!arr.length) return null;
@@ -16759,7 +16914,7 @@ const ring=(()=>{
       games:[[3.2,1.95,75.6],[1,1.35,73]],
       notice:[[214,1.94,134.8],[218,1.94,133]],
       parks:[[148,56,103],[204,0,45]],
-      lotus:[[215,3.2,73],[208,3,51]],
+      lotus:[[165,4,71],[207,25,52]],
       play:[[207,18,158],[189,1,130]],
       reading:[[-151,6,-31],[-145,1.6,-48]],
       terrace:[[263,125,39],[284,121,17]],
@@ -16839,7 +16994,7 @@ const ring=(()=>{
       const pos=footpath.getPointAt(u);
       pos.y+=.16*THREE.MathUtils.smoothstep(metres,lengthM-9,lengthM);
       const f=footpath.getTangentAt(u);
-      const aim=metres<42?new THREE.Vector3(188,2.3,130):new THREE.Vector3(208,4,51);
+      const aim=metres<42?new THREE.Vector3(188,2.3,130):new THREE.Vector3(208,13,51);
       const weight=metres<42 ? .57*(1-THREE.MathUtils.smoothstep(metres,20,39)) : .75*THREE.MathUtils.smoothstep(metres,54,85);
       const v=f.lerp(aim.sub(pos).normalize(),weight).normalize();
       const yaw=Math.atan2(v.x,v.z)+look;
@@ -17089,7 +17244,7 @@ const ring=(()=>{
       actionButton.hidden=!a;
       if(a&&actionButton.dataset.action!==a){actionButton.dataset.action=a;actionButton.textContent=label+'  ·  E';}
       let message='WASD walk  ·  Drag or arrows to look  ·  Shift run';
-      if(visiting)message=(p.z>foot||Math.abs(p.x)>4)?'Lotus Park  ·  Follow the brass path around the lion'
+      if(visiting)message=(p.z>foot||Math.abs(p.x)>4)?'Lotus Park  ·  Follow the brass path around the flock'
         :p.z>30?'Helix  ·  Through the doors below the lion':'Helix  ·  E to interact';
       if(s==='arrived')message=p.z<6?'Cloudbreak  ·  Exit through the glass doors':p.z>82?'Glass lookout  ·  Meridian below':'Cloudbreak  ·  '+cloud.pattern()+'  ·  Space to jump';
       else if(s==='seal'||s==='unseal')message=s==='seal'?'Doors closing':'Cloudbreak  ·  Doors opening';
@@ -17111,7 +17266,8 @@ const ring=(()=>{
       hallButton.click();
       const {x,z}=onPath(0),y=hallFloor(x,z);
       Object.assign(walker,{x,z,y,ground:y,viewY:y,vy:0});
-      heading.set(.211,Math.atan2(x-208,z-51),0,'YXZ');
+      camera.fov=82;camera.updateProjectionMatrix();
+      heading.set(.552,Math.atan2(x-migrationSite.x,z-migrationSite.z),0,'YXZ');
       camera.quaternion.setFromEuler(heading);advanceWalker(0,0,0);
     }
     document.getElementById('firstWalk').onclick=startPark;
@@ -17469,7 +17625,7 @@ footPanel.classList.remove('in-helix');
       if(['east','eastCrown','eastVilla','transfer','villa','pool','tower','crown','lobby','spire'].includes(v)){
         gUrban.visible=true;document.getElementById('lUrban').checked=true;
       }
-      camera.near=v==='villa'||v==='pool'?.15:.6;camera.fov=v==='traffic'?66:v==='spireDoor'?78:['southGrove','reservoirs'].includes(v)?73:['raincrown','glassTop','canopyFlight'].includes(v)?66:v==='seats'?74:['spire','east'].includes(v)?72:45;camera.updateProjectionMatrix();camera.position.set(...p[0]);
+      camera.near=v==='villa'||v==='pool'?.15:.6;camera.fov=v==='lotus'?68:v==='traffic'?66:v==='spireDoor'?78:['southGrove','reservoirs'].includes(v)?73:['raincrown','glassTop','canopyFlight'].includes(v)?66:v==='seats'?74:['spire','east'].includes(v)?72:45;camera.updateProjectionMatrix();camera.position.set(...p[0]);
       controls.target.set(...p[1]);
       controls.update();
       document.querySelectorAll('.vbtn').forEach(b => b.classList.toggle('active', b.dataset.v === v));
@@ -17699,7 +17855,6 @@ footPanel.classList.remove('in-helix');
       camera.updateProjectionMatrix();
       fitViewport();
     });
-
     // One small spatial mix for the whole district, refreshed at 10 Hz.
     const ambience=(()=>{
       const level=document.getElementById('ambientLevel'),toggle=document.getElementById('ambient'),right=new THREE.Vector3();
@@ -17920,14 +18075,9 @@ footPanel.classList.remove('in-helix');
       }
       city.box(98,97,6,10,4,108,0x455c5e);
       city.box(-72,1.29,6,67,1.86,39,stone);
-      city.at(lionSite.x,0,lionSite.z,lionSite.angle,()=>{
-        city.box(0,1,0,11,1.22,4.88,0x534538);
-        city.bud(0,5.66,0,4.36,2.13,1.72,0xd99440);
-        city.bud(-3,7,.14,2.92,3.58,2.76,0xab6027);
-        city.bud(-3.45,7,1.28,1.94,2.08,1.78,0xf8b64d);
-        for(const a of [-1,1])city.box(a*2.69,3.22,0,1.24,4,1.37,0xb97638);
-        city.line([2.6,4.78,1.32],[6.17,.57,8.64],.24,0xaeede5,-.28);
-      });
+      for(const [a,b,c,color] of migrationEcho){
+        city.face(a,b,c,color,-.18);city.face(a,c,b,color,-.18);
+      }
       for(const [x,z,h,sign] of mirrorHotels){
         city.box(x,h/2,z,12,h,13,stone);
         for(let i=0;i<5;i++){
@@ -19338,6 +19488,7 @@ footPanel.classList.remove('in-helix');
         ['terrace','Canopy homes',[[165,30.18,241],[184,33,262]]],
         ['play','Play garden',[[203,2.13,143],[188,2.12,130]]],
         ['lotus','Lotus Park',VIEWS.promenade],
+        ['migration','The Great Migration',VIEWS.lotus],
         ['pier','Lotus pier',VIEWS.gathering],
         ['helix','Helix café',VIEWS.colleagues],
         ...shopStops.map(([name,x,z,s])=>[name,name==='cedarhome'?'Cedar home':name[0].toUpperCase()+name.slice(1),
@@ -22202,7 +22353,7 @@ window.buildPilotRider = buildPilotRider;
         tr.mesh.lookAt(tmpNext);
       }
 
-      station.update(now);station.spray(t);traffic.update(dt);station.commute(t,dt);moveLifts(t);for(const t of towers)t.updateCars(now);
+      station.update(now);traffic.update(dt);station.commute(t,dt);moveLifts(t);for(const t of towers)t.updateCars(now);
       if(dartFlight?.active())dartFlight.frame(t,dt);
       else if(flying){
         elapsed+=Math.max(0,Math.min(.1,(now-lastFrame)*.001));lastFrame=now;
