@@ -10319,7 +10319,10 @@ function square(T,scene){
    }
    float led=1.-smoothstep(.12,.55,fwidth(loc.y)*350.);
    ink*=1.-led*.064*(1.+sin(loc.y*2199.));
-   diffuseColor.rgb*=ink*1.12;
+   // Use the next few mip levels as a small diffuser around bright letters.
+   vec2 lo=(tile+.009)*.25,hi=(tile+.991)*.25;
+   vec3 halo=texture2D(map,clamp(st,lo,hi),2.65).rgb;
+   diffuseColor.rgb*=ink*1.08+.105*max(halo-.16,vec3(0.));
   `);
  };
  // Independent batches for masonry, luminous trim, glass and live displays.
@@ -16612,6 +16615,245 @@ function meterFrame(now){
 
 return window.streetWren={setBody:streetWalker.walker.setBody,bodyName:streetWalker.walker.bodyName,seamGroup,flow,logical,orbit,pods:wrenFleet,farms,links,updateFarms,meterFrame,car,reset,frame,mark,keys,advance,toggle,camera,streetWalker,ground,blocked,place,support,jump,city,gates,animateCity,views,activities}
 })();
+// One sun-space depth bake for the neighbourhood. Work in metres after
+// street deformation, before the habitat folds the ground into a cylinder.
+const cityLight=(()=>{
+ if(query.get('depth')==='off')return null;
+ const T=THREE,{seamGroup,city,car,streetWalker}=streetWren;
+ const meadow=new Set();
+ const deck=new Set(),shadowScene=new T.Scene(),sunCamera=new T.Camera();
+ const size=renderer.capabilities.maxTextureSize>=3072&&forceUHD?3:2;
+ const target=new T.WebGLRenderTarget(1024*size,672*size);
+ target.depthTexture=new T.DepthTexture(target.width,target.height);
+ const depth=target.depthTexture;
+ depth.minFilter=depth.magFilter=T.LinearFilter;
+ depth.compareFunction=T.LessEqualCompare;
+ const caster=new T.ShaderMaterial({side:T.DoubleSide,colorWrite:false,
+  vertexShader:flow.glsl+`
+  void main(){
+   vec4 p=vec4(position,1.);
+   #ifdef USE_INSTANCING
+    p=instanceMatrix*p;
+   #endif
+   p=modelMatrix*p;
+   vec2 light=cityMap(p.xz)+vec2(.625,-.5)*p.y;
+   gl_Position=vec4(light/vec2(512.,336.),1.-p.y/180.,1.);
+  }`,fragmentShader:'void main(){gl_FragColor=vec4(1.);}'});
+ seamGroup.updateMatrixWorld(true);
+ function bakeMesh(o){
+  if(!o.isMesh||o.material.transparent)return;
+  // Instance transforms, attributes and indices are shared with the game.
+  const proxy=o.isInstancedMesh?new T.InstancedMesh(o.geometry,caster,0):new T.Mesh(o.geometry,caster);
+  if(o.isInstancedMesh){
+   proxy.instanceMatrix=o.instanceMatrix;
+   proxy.count=o.count;proxy.instanceColor=null;proxy.morphTexture=null
+  }
+  proxy.frustumCulled=false;proxy.matrixAutoUpdate=false;
+  proxy.matrix.copy(o.matrixWorld);shadowScene.add(proxy)
+ }
+ for(const g of seamGroup.children){
+  if(g.name==='Meridian • the garment district'||g.name==='The Exchange • four corners')g.traverse(bakeMesh);
+  if(g.name==='Midtown • public realm')g.traverse(o=>{
+   if(o.name.startsWith('Park • '))bakeMesh(o);
+   else if(o.isMesh)deck.add(o.material)
+  })
+ }
+ seamGroup.traverse(o=>{
+  if(o.name==='Square | terrazzo and compass rose')deck.add(o.material);
+  if(o.name.startsWith('Sunward • meadow')||o.name.startsWith('Sunward • wildflowers'))meadow.add(o.material)
+ });
+ city.civic.monument.traverse(bakeMesh);
+ const old=renderer.getRenderTarget();
+ try{renderer.setRenderTarget(target);renderer.render(shadowScene,sunCamera)}
+ finally{renderer.setRenderTarget(old)}
+ const casters=shadowScene.children.length;
+ shadowScene.clear();caster.dispose();
+ // A soft apron at the base of each parcel adds local occlusion where
+ // storefronts meet paving. It follows the same curved street coordinates.
+ function mask(w,h){
+  const image=document.createElement('canvas');image.width=w;image.height=h;
+  const ctx=image.getContext('2d'),tex=new T.CanvasTexture(image);
+  return {ctx,tex}
+ }
+ const contact=mask(2048,1344),c=contact.ctx;
+ c.setTransform(2,0,0,-2,1024,672);c.fillStyle='white';
+ for(const {x,z,w,d} of city.lots){
+  c.beginPath();
+  for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+   for(let i=0;i<6;i++){
+    const u=i/6,q=flow.map(x+(a*(1-u)-b*u)*w*.5,z+(b*(1-u)+a*u)*d*.5);
+    c.lineTo(q.x,q.z)
+   }
+  }
+  c.closePath();c.fill();
+  for(const [width,alpha] of [[5,.12],[2.5,.24],[1,.52]]){
+   c.lineWidth=width;c.globalAlpha=alpha;c.stroke()
+  }
+  c.globalAlpha=1
+ }
+ // Project the actual banks toward the deck. Let the denser folds
+ // travel through a broad, stationary envelope like the volume shader.
+ const cover=mask(1024,160);
+ let weatherReady=false;
+ function bakeCover(banks){
+  const a=cover.ctx;
+  a.setTransform(.2,0,0,-.2,512,80);
+  for(const s of [-1,1])for(const [x,h,z,w,,d] of banks){
+   a.save();a.translate(s*x+(s<0?24:0)+.625*h,z-.5*h);a.scale(w*1.18,d*1.3);
+   const grad=a.createRadialGradient(0,0,.06,0,0,1);
+   grad.addColorStop(0,'#ffffffee');grad.addColorStop(.6,'#ffffff7a');grad.addColorStop(1,'#ffffff00');
+   a.fillStyle=grad;a.fillRect(-1,-1,2,2);a.restore()
+  }
+  cover.tex.needsUpdate=true;weatherReady=true
+ }
+ const uniforms={sunDepth:{value:depth},streetAO:{value:contact.tex},bankMask:{value:cover.tex},
+  lightTime:{value:0},walkerPos:{value:new T.Vector3()},carPos:{value:new T.Vector3()},
+  carAxis:{value:new T.Vector2()}};
+ hemi.color.setHex(0xc1d6ff);hemi.groundColor.setHex(0xa59d9c);hemi.intensity=1.08;
+ sun.color.setHex(0xffdfb5);sun.intensity=1.98;
+ THREE.ShaderChunk.fog_fragment=THREE.ShaderChunk.fog_fragment.replace('gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor',`
+  float aerial=smoothstep(55.,490.,travelAir)*min(1.,fogDensity*2400.);
+  float luma=dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722));
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(luma),.17*aerial);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor`);
+ // Small, depth-tested lens halos ride on the actual suspension.
+ const disc=mask(64,64),glow=disc.ctx.createRadialGradient(32,32,0,32,32,32);
+ for(const [r,color] of [[0,'#ffffffff'],[.22,'#fffad889'],[.49,'#fff4bf2b'],[1,'#ffdf9b00']])glow.addColorStop(r,color);
+ disc.ctx.fillStyle=glow;disc.ctx.fillRect(0,0,64,64);
+ const lens=new T.MeshBasicMaterial({map:disc.tex,blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false,opacity:.42});
+ const glass=new T.PlaneGeometry(.48,.42);
+ for(const s of [-1,1])for(const [x,y,z,angle] of car.gt?[[.62,.66,2.04,.756],[.81,.66,1.8,.997]]:[[.166,.628,1.024,0]]){
+  const light=new T.Mesh(glass,lens);light.position.set(s*x,y,z);light.rotation.y=s*angle;
+  light.name='Projector glow';car.body.add(light)
+ }
+ // Downsample the actual sign art once. Each panel contributes to a
+ // low-frequency irradiance map in front of its own facade. No light
+ // list or full-frame blur is evaluated while driving.
+ const spill=mask(512,512),ctx=spill.ctx;
+ ctx.setTransform(2,0,0,-2,256,256);ctx.globalCompositeOperation='lighter';
+ const sample=document.createElement('canvas');sample.width=sample.height=1;
+ const readback=sample.getContext('2d',{willReadFrequently:true});
+ seamGroup.getObjectByName('The Exchange • four corners').traverse(o=>{
+  const ad=o.geometry?.attributes.ad;
+  if(!ad)return;
+  const atlas=o.material.map.image,p=o.geometry.attributes.position;
+  const hues=Array.from({length:16},(_,i)=>{
+   readback.drawImage(atlas,i%4*1024,Math.floor(i/4)*768,1024,768,0,0,1,1);
+   return Array.from(readback.getImageData(0,0,1,1).data.slice(0,3))
+  });
+  for(let i=0;i<ad.count;i+=4){
+   const a=ad.getX(i),j=a>=22?8+a%4:a>=14?14+Math.floor((a-14)/4):a;
+   const x=p.getX(i),z=p.getZ(i),dx=p.getX(i+1)-x,dz=p.getZ(i+1)-z;
+   const w=Math.hypot(dx,dz),h=p.getY(i+2)-p.getY(i),y=p.getY(i);
+   if(w<.5||h<=0||y>62)continue;
+   const hue=hues[j],peak=Math.max(1,...hue),rgb=hue.map(v=>Math.round(255*(v/peak)**1.9));
+   const gain=Math.min(.72,w*h/Math.max(16,(y+h*.43)**2)*.42);
+   ctx.save();ctx.translate(x+dx*.5,z+dz*.5);ctx.rotate(Math.atan2(dz,dx));
+   ctx.scale(w*.68+5+y*.18,7+Math.min(19,y*.68+h*.43));
+   const g=ctx.createRadialGradient(0,.12,0,0,.12,1);
+   g.addColorStop(0,'rgba('+rgb+','+gain+')');g.addColorStop(1,'rgba('+rgb+',0)');
+   ctx.fillStyle=g;ctx.fillRect(-1,-.04,2,1.2);ctx.restore()
+  }
+ });
+ uniforms.signSpill={value:spill.tex};
+ const windShade=`
+  vec3 passingLight(vec2 p){
+   vec2 wind=p-lightTime*vec2(3.4,.32);
+   float band=sin(wind.x*.035+sin(wind.y*.059))+sin(wind.x*.087+wind.y*.044)*.44;
+   float cover=texture2D(bankMask,.5+p/vec2(5120.,800.)).a;
+   return vec3(.27,.225,.165)*cover*(.64+.24*band);
+  }
+ `;
+ // Original agricultural meshes are already on the cylinder and skip the
+ // city bending pass. Recover arc length from their view-space position.
+ const farmMats=new Set();
+ if(query.get('clouds')!=='off')for(const farm of streetWren.farms)farm.root.traverse(o=>{
+  const m=o.material;
+  if(!o.isMesh||farmMats.has(m)||m.transparent||m.isShaderMaterial||m.isMeshBasicMaterial&&m.color.getHex()!==0xffffff)return;
+  farmMats.add(m);
+  const base=m.onBeforeCompile,key=m.customProgramCacheKey();
+  m.customProgramCacheKey=()=>key+'-farmWind';
+  m.onBeforeCompile=function(sh,r){
+   base.call(this,sh,r);
+   sh.uniforms.bankMask=uniforms.bankMask;sh.uniforms.lightTime=uniforms.lightTime;
+   sh.vertexShader='varying vec2 farmLight;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    vec3 deckWorld=(vec4(mvPosition.xyz,0.)*viewMatrix).xyz+cameraPosition;
+    farmLight=vec2(2200.*atan(deckWorld.x,${ring.root.position.y.toFixed(6)}-deckWorld.y),deckWorld.z);`);
+   sh.fragmentShader='varying vec2 farmLight; uniform float lightTime;uniform sampler2D bankMask;\n'+windShade+
+    sh.fragmentShader.replace('#include <opaque_fragment>','outgoingLight*=1.-passingLight(farmLight);\n#include <opaque_fragment>')
+  }
+ });
+ function shader(m,sh,curved){
+  const unlit=m.isMeshBasicMaterial&&(deck.has(m)||meadow.has(m));
+  if(!(unlit||m.isMeshLambertMaterial||m.isMeshStandardMaterial||m.isMeshPhongMaterial)
+     ||!sh.vertexShader.includes('mvPosition=viewMatrix*arcWorld;')||!sh.fragmentShader.includes('#include <opaque_fragment>'))return;
+  Object.assign(sh.uniforms,uniforms);
+  sh.vertexShader='varying vec3 deckP;\n'+sh.vertexShader.replace('arcWorld.xyz=meridianArc(arcWorld.xyz);',
+    'deckP=arcWorld.xyz;'+(curved?'deckP.xz=cityMap(deckP.xz);':'')+'arcWorld.xyz=meridianArc(arcWorld.xyz);');
+  sh.fragmentShader=`
+   varying vec3 deckP;
+   uniform highp sampler2DShadow sunDepth;
+   uniform sampler2D streetAO,bankMask,signSpill;
+   uniform float lightTime;
+   uniform vec3 walkerPos,carPos;
+   uniform vec2 carAxis;
+   ${windShade}
+   float castSun(vec3 p){
+    vec2 uv=.5+(p.xz+vec2(.625,-.5)*p.y)/vec2(1024.,672.);
+    vec2 t=vec2(.53)/vec2(textureSize(sunDepth,0));
+    float ref=1.-(p.y+.91)/360.;
+    return 1.-.25*(texture(sunDepth,vec3(uv+t,ref))+texture(sunDepth,vec3(uv-t,ref))
+        +texture(sunDepth,vec3(uv+vec2(-t.x,t.y),ref))+texture(sunDepth,vec3(uv+vec2(t.x,-t.y),ref)));
+   }
+   float hollow(vec2 p,vec2 r){return 1.-smoothstep(.44,1.,length(p/r));}
+  `+sh.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 tint=vec3(1.),bounce=vec3(0.);
+   if(abs(deckP.x)<500.&&abs(deckP.z)<325.){
+    float shade=castSun(deckP)*(1.-smoothstep(418.,496.,abs(deckP.x)));
+    tint-=shade*vec3(.435,.345,.225);
+    if(deckP.y<5.){
+     float ao=texture2D(streetAO,.5+deckP.xz/vec2(1024.,672.)).a;
+     tint*=1.-.31*ao*(1.-smoothstep(.04,4.6,deckP.y));
+     if(max(abs(deckP.x),abs(deckP.z))<120.){
+      vec3 spill=texture2D(signSpill,.5+deckP.xz/256.).rgb;
+      float lightFalloff=1.-smoothstep(.3,5.,deckP.y);
+      bounce=spill*lightFalloff*(${deck.has(m)?'.014+.14':'.002+.12'}*diffuseColor.rgb);
+     }
+    }
+   }else if(abs(deckP.x)>540.&&deckP.y<105.){
+    tint-=passingLight(deckP.xz);
+   }
+   ${deck.has(m)?`
+    vec3 robot=deckP-walkerPos;
+    if(dot(robot,robot)<9.){
+     vec2 axis=vec2(.78087,-.624695);
+     vec2 q=vec2(dot(robot.xz,axis),dot(robot.xz,vec2(-axis.y,axis.x)));
+     float foot=hollow(robot.xz,vec2(.39,.29));
+     float torso=hollow(q-vec2(.86,0.),vec2(.81,.36));
+     tint*=1.-max(.68*foot,.44*torso);
+    }
+    vec3 vehicle=deckP-carPos;
+    if(dot(vehicle,vehicle)<16.){
+     vec2 delta=vehicle.xz-vec2(.48,-.38);
+     vec2 local=vec2(dot(delta,vec2(carAxis.y,-carAxis.x)),dot(delta,carAxis));
+     tint*=1.-.32*hollow(local,${car.gt?'vec2(1.39,2.45)':'vec2(.71,1.34)'});
+    }
+   `:''}
+   ${unlit?'outgoingLight*=tint;':'outgoingLight=(outgoingLight-totalEmissiveRadiance)*tint+totalEmissiveRadiance;'}
+   outgoingLight+=bounce;
+   #include <opaque_fragment>`);
+ }
+ return {casters,shader,farmMats:farmMats.size,key:m=>deck.has(m)?"-deck":meadow.has(m)?"-grass":"",tick(t){
+  if(!weatherReady&&sunwardMist)bakeCover(sunwardMist.banks);
+  uniforms.lightTime.value=t;
+  if(streetWalker.active())uniforms.walkerPos.value.copy(streetWalker.walker.root.position);
+  else uniforms.walkerPos.value.set(0,-100,0);
+  uniforms.carPos.value.copy(car.root.position);
+  uniforms.carAxis.value.set(Math.sin(car.root.rotation.y),Math.cos(car.root.rotation.y))
+ }}
+})();
+
     const seenMaterials=new Set();
     const arcGLSL=`
       vec3 meridianArc(vec3 world){
@@ -16627,7 +16869,7 @@ return window.streetWren={setBody:streetWalker.walker.setBody,bodyName:streetWal
       if(!m||seenMaterials.has(m))return;
       seenMaterials.add(m);
       const base=m.onBeforeCompile, key=m.customProgramCacheKey();
-      m.customProgramCacheKey=()=>key+'-meridianArc'+Number(curved);
+      m.customProgramCacheKey=()=>key+'-meridianArc'+Number(curved)+(cityLight?.key(m)??'');
       m.onBeforeCompile=function(sh,r){
         base.call(this,sh,r);
 
@@ -16644,6 +16886,7 @@ return window.streetWren={setBody:streetWalker.walker.setBody,bodyName:streetWal
           mvPosition=viewMatrix*arcWorld;
           gl_Position=projectionMatrix*mvPosition;
         `).replace('viewMatrix*vec4(site,1.)','viewMatrix*vec4(meridianArc(site),1.)');
+        cityLight?.shader(m,sh,curved);
       };
     }
     // Close walkers are created after compilation.
@@ -18822,13 +19065,13 @@ const sunwardMist=(()=>{
   volume.setMatrixAt(index++,matrix)
  }
  scene.add(volume);
- return {volume,tick(t){
+ return {volume,banks,tick(t){
   volume.visible=!planMode;
   clock.value=t;
   material.uniforms.daylight.value=renderer.toneMappingExposure
  }}
 })();
-window.testCity.weather=sunwardMist;
+window.testCity.weather=sunwardMist;window.testCity.daylight=cityLight;
 
 import {farmPath as mapFarmPath} from 'loop/drive-road.js';
 
@@ -19453,6 +19696,7 @@ renderer.setAnimationLoop(now=>{
  camera.position.set(rr*Math.sin(bank),ring.root.position.y-rr*Math.cos(bank),camera.position.z);
  camera.rotateOnWorldAxis(axisZ,bank);camera.updateMatrixWorld();
  streetWren.updateFarms(dt,camera.position);
+ cityLight?.tick(ticker);
  sunwardMist?.tick(ticker);
  ring.update(ticker,0);
  if(window.fly==='map'){
