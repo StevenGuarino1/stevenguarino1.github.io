@@ -181,6 +181,7 @@ SOFTWARE.
   <script type="module">
     import * as THREE from 'three';
     import {createFarm} from 'loop/farm.js';
+import {farmPath as mapFarmPath} from 'loop/drive-road.js';
     import { OrbitControls } from 'three/controls';
 
     // Bake small, differently coloured parts into a single geometry. Values above
@@ -22672,13 +22673,179 @@ function occupant(body){
   }}
 }
 
+// One seat for the two playable bodies. A normal Wren used by traffic still
+// gets a single human occupant, with none of the player's interchangeable rig.
+function pilotDriver(parent,gt=false){
+ const humanSeat=new T.Group();humanSeat.name='Human • pilot';parent.add(humanSeat);
+ const human=occupant(humanSeat),rig=kiteRig(parent);
+ const {root,hips,trunk,head,parts,eyes}=rig;
+ const size=.85;
+ root.name='Kite • pilot';
+ root.position.set(0,.689,-.086);root.scale.setScalar(size);
+ trunk.rotation.x=-.113;
+ for(const {s,thigh,shin,sole} of parts){
+  // The GT has a higher floor and a deeper footwell than the Wren.
+  const calf=gt?-1.015:-.52;
+  thigh.rotation.x=-Math.PI/2;
+  shin.rotation.x=Math.PI/2+calf;
+  sole.rotation.set(-calf,s*.036,0)
+ }
+ // Compute the yoke grip in shoulder coordinates. Both arms keep their
+ // actual lengths at full steering lock. The pole vector bends elbows down
+ // and slightly out, clear of the ribs and the dashboard.
+ root.updateMatrix();hips.updateMatrix();trunk.updateMatrix();
+ const toShoulder=root.matrix.clone().multiply(hips.matrix).multiply(trunk.matrix).invert();
+ const grip=new V(),aim=new V(),bend=new V(),upper=new V(),lower=new V(),down=new V(0,-1,0);
+ const foreRotation=new T.Quaternion();
+ let robot=true,seated=true,face=true,lastYoke=null,lastAngle=NaN;
+ function pose(yoke){
+  lastYoke=yoke;
+  if(!robot){human.pose(yoke);return}
+  const angle=yoke.rotation.z;
+  eyes.scale.y=Math.max(.085,Math.min(1,Math.abs(performance.now()%4010-3670)/91));
+  if(angle===lastAngle)return;
+  lastAngle=angle;
+  head.rotation.set(.113,-.233*angle,0);
+  yoke.updateMatrix();
+  for(const {s,arm,fore} of parts){
+   grip.set(s*.171,.016,0).applyMatrix4(yoke.matrix).applyMatrix4(toShoulder);
+   aim.subVectors(grip,arm.position);
+   const d=aim.length(),a=-fore.position.y,b=.296;
+   aim.multiplyScalar(1/d);
+   const reach=(a*a-b*b+d*d)/(2*d);
+   bend.set(s*.34,-1,-.15);
+   bend.addScaledVector(aim,-bend.dot(aim)).normalize();
+   upper.copy(aim).multiplyScalar(reach).addScaledVector(bend,Math.sqrt(Math.max(0,a*a-reach*reach)));
+   lower.subVectors(grip,arm.position).sub(upper);
+   arm.quaternion.setFromUnitVectors(down,upper.normalize());
+   foreRotation.setFromUnitVectors(down,lower.normalize());
+   fore.quaternion.copy(arm.quaternion).invert().multiply(foreRotation)
+  }
+ }
+ function sync(){
+  root.visible=seated&&robot;
+  humanSeat.visible=seated&&!robot;
+  head.visible=human.head.visible=face
+ }
+ function setBody(name){
+  robot=name==='robot';sync();
+  if(lastYoke)pose(lastYoke)
+ }
+ sync();
+ // The camera and flight controller share one view flag. Hide the selected
+ // head, visor and antenna in the cockpit without losing the working hands.
+ const view={get visible(){return face},set visible(v){face=!!v;sync()}};
+ return {pose,setBody,head:view,show(value){seated=value;sync()}}
+}
+
+// The driven wheels can keep pulling while Space breaks rear grip. Heading
+// and velocity briefly diverge. Letting go restores traction progressively.
+function rearGrip(gt){
+ const {abs,min,max,sign,exp}=Math;
+ let slip=0,spin=0,engaged=false;
+ const smooth=(v,a,b)=>{const f=min(1,max(0,(v-a)/(b-a)));return f*f*(3-2*f)};
+ function reset(){slip=spin=0;engaged=false}
+ function braking(input,speed,throttle){
+  const turn=abs(input.steer||0);
+  engaged=!!input.brake&&turn>.1&&speed*throttle>=0&&abs(speed)>(engaged?2.4:4.4);
+  if(!engaged)return gt?12.4:10.6;
+  // Feather the throttle to sustain a slide. Let both keys go to recover.
+  return throttle?max(0,(abs(speed)-6.8)*.88):6.55
+ }
+ function yaw(dt,input,speed,drive){
+  if(!input.brake)engaged=false;
+  if(abs(speed)<.4){reset();return drive}
+  const rear=engaged?smooth(abs(speed),1.4,6.8):0;
+  const lock=(input.steer||0)*sign(speed)*rear;
+  const yawRate=2.94*lock;
+  spin+=(yawRate-drive/dt*rear-spin)*(1-exp(-dt*(engaged?11:9.2)));
+  const target=(gt?.75:.815)*lock;
+  slip+=(target-slip)*(1-exp(-dt*(engaged?7.8:6.9)));
+  if(!engaged&&abs(slip)+abs(spin)<.0001)reset();
+  return drive+spin*dt
+ }
+ return {reset,braking,yaw,get angle(){return slip},get active(){return engaged}}
+}
+
+// Wren's two drop wheels ride on sliding forks. The spring has a quick
+// sideways overshoot, then the tyre takes the load and the fender bobs.
+function kickWheels(root,body){
+ const r=.171,z=-.158,arms=[],up=new V(0,1,0),socket=new V(),dir=new V();
+ const group=new T.Group();root.add(group);group.name='Wren drop wheels';
+ for(const s of [-1,1]){
+  const hub=new T.Group();group.add(hub);
+  const tyreKit=kit(),cap=kit(),piston=kit(),led=kit();
+  const axle=(a,b,rad,c)=>tyreKit.rod([s*a,0,0],[s*b,0,0],rad,c,20);
+  axle(-.07,.07,.159,tyre);axle(.07,.074,.13,rubber);
+  axle(.074,.077,.113,sun);axle(.077,.08,.098,spruce);
+  axle(.08,.088,.045,steel);axle(.088,.092,.031,canvas);
+  for(let i=0;i<16;i++){
+   const a=TAU*i/16,co=Math.cos(a),si=Math.sin(a);
+   tyreKit.box(0,.16*co,.16*si,.136,.019,.044,i%4?rubber:gun,a);
+   if(i%2===0)tyreKit.rod([s*.081,.047*co,.047*si],[s*.081,.088*co,.088*si],.008,i?steel:ivory,5)
+  }
+  const wheel=tyreKit.finish(hub,painted,'Turbine tyre');
+  // Dished yellow mudguards with a dark racing stripe and aqua tail light.
+  const arc=(x,d)=>Array.from({length:13},(_,i)=>{
+   const a=(i/12-.5)*2.12;
+   return [s*x,d*Math.cos(a),d*Math.sin(a)]
+  });
+  for(const sign of [-1,1]){
+   cap.strip(arc(sign*.017,.212),arc(sign*.077,.21),sun);
+   cap.strip(arc(sign*.077,.21),arc(sign*.091,.193),canvas);
+   cap.strip(arc(sign*.091,.193),arc(sign*.091,.178),ochre)
+  }
+  cap.strip(arc(-.017,.212),arc(.017,.212),spruce);
+  cap.rod([-s*.082,0,0],[-s*.082,.195,0],.021,gun);
+  cap.rod([-s*.114,0,0],[-s*.07,0,0],.039,teal,10);
+  led.box(0,.106,-.174,.128,.025,.019,0x6bfff1,.48);
+  const fender=cap.finish(hub,enamel,'Spring fender');
+  const lamp=led.finish(hub,lights,'Grip light');
+  for(const sign of [-1,1]){
+   const q=sign*.035;
+   piston.rod([0,-.5,q],[0,.5,q],.018,steel);
+   piston.rod([0,-.5,q],[0,-.02,q],.029,spruce);
+   piston.rod([0,-.11,q],[0,-.04,q],.031,sun)
+  }
+  arms.push({s,hub,wheel,fender,lamp,arm:piston.finish(group,enamel,'Telescopic fork')})
+ }
+ let phase=0;
+ function reset(){group.visible=false;phase=0}
+ reset();
+ function tick(dt,on,ground,travel,curve){
+  phase=T.MathUtils.clamp(phase+dt*(on?3.7:-4.6),0,1);
+  group.visible=phase>0;
+  if(!group.visible)return;
+  const t=phase-1,reach=1+t*t*(2.84*t+1.84);
+  const drop=T.MathUtils.smoothstep(phase,.31,.77);
+  const bounce=Math.sin(Math.PI*T.MathUtils.smoothstep(phase,.74,1));
+  const a=root.rotation.y,c=Math.cos(a),sn=Math.sin(a),p=root.position;
+  for(const {s,hub,wheel,fender,lamp,arm} of arms){
+   const x=s*(.19+.6*reach);
+   const h=ground(p.x+c*x+sn*z,p.z+c*z-sn*x);
+   const floor=Number.isFinite(h)?T.MathUtils.clamp(h-p.y,-.24,.24):0;
+   hub.position.set(x,r+floor+.174*(1-drop),z);
+   wheel.rotation.x=(wheel.rotation.x+travel*(1-curve*x)*(1+.52*(1-drop))/r)%TAU;
+   fender.position.y=lamp.position.y=-.012*bounce;
+   socket.set(.24*s,.294,z).applyMatrix4(body.matrix);
+   dir.copy(hub.position);dir.x-=s*.098;dir.sub(socket);
+   arm.position.copy(socket).addScaledVector(dir,.5);
+   arm.scale.y=dir.length();
+   arm.quaternion.setFromUnitVectors(up,dir.normalize())
+  }
+ }
+ return {tick,reset}
+}
+
 function createRunabout(cabin=false){
+  const grip=rearGrip(false);
   const root=new T.Group(),body=new T.Group();root.add(body);
   const tail=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide});
   const {tiller,needle}=coachwork(body,tail),legs=runningGear(root),wheels=legs.map(l=>l.pivot);
-  const driver=occupant(body);
+  const driver=cabin?pilotDriver(body):occupant(body);
   const clamp=T.MathUtils.clamp,up=new V(0,1,0),u=new V(),d=new V();
-  let burst=0,cooldown=0,pressed=false;
+  const drop=cabin?kickWheels(root,body):null;
+  let burst=0,cooldown=0,pressed=false,highGear=false,roadReady=false;
   let speed=0,steer=0,ds=0,y=0,dy=0,pitch=0,roll=0,dp=0,dr=0;
   function terrain(ground){
     let sum=0;
@@ -22693,7 +22860,7 @@ function createRunabout(cabin=false){
   function display(curvature=0,travel=0,brake=false){
     body.position.set(.56*roll,y-root.position.y+.56*(1-Math.cos(pitch)*Math.cos(roll)),-.56*pitch);
     body.rotation.set(pitch,0,roll);
-    tiller.rotation.z=-steer*1.7;needle.rotation.z=Math.abs(speed)*.184-2.3;tail.color.setScalar(brake?2.8:.55);
+    tiller.rotation.z=-steer*1.7;needle.rotation.z=Math.min(2.3,Math.abs(speed)*.15-2.3);tail.color.setScalar(brake?2.8:.55);
     driver.pose(tiller);
     body.updateMatrix();
     for(const leg of legs){
@@ -22709,8 +22876,8 @@ function createRunabout(cabin=false){
   }
   function reset(x=0,z=0,yaw=0,ground=()=>0){
     root.position.set(x,0,z);root.rotation.y=yaw;
-    pressed=false;burst=cooldown=0;
-    speed=steer=ds=dy=dp=dr=pitch=roll=0;
+    pressed=false;burst=cooldown=0;highGear=roadReady=false;drop?.reset();
+    grip.reset();speed=steer=ds=dy=dp=dr=pitch=roll=0;
     y=terrain(ground);
     for(const leg of legs){
       leg.prev=leg.h;leg.spin.rotation.x=0;
@@ -22733,14 +22900,20 @@ function createRunabout(cabin=false){
       burst=2.2;cooldown=5.6
     }
     pressed=!!(input.boost&&throttle>0);
-    if(brake||throttle<=0)burst=0;
+    if(brake||throttle<=0||!input.boost)burst=0;
     const pulse=burst>0?Math.min(1,(2.2-burst)*6,burst*3):0;
-    const drive=throttle*(v<0?2.8:5.4)+pulse*5.5;
+    const lane=input.highway||0;
+    roadReady=lane>.2;
+    highGear=!!input.boost&&throttle>0&&!brake&&v>=0&&lane>0;
+    const highway=highGear?lane*T.MathUtils.smoothstep(v,7,16):0;
+    const drive=throttle*(v<0?2.8:5.4+3.96*highway)+pulse*5.5;
+    const limit=burst?25+5.56*highway:18+12.56*highway;
     const drag=.34+.008*v*v;
-    if(brake||!throttle)speed=Math.sign(v)*Math.max(0,Math.abs(v)-dt*(brake?10.6:drag+.42));
-    else speed=clamp(v+(drive-Math.sign(v)*drag-(v>18&&!burst?5.5:0))*dt,-4.5,burst?25:Math.max(18,v));
-    const curvature=Math.tan(steer)/(2*axle),travel=(speed+v)*.5*dt,turn=travel*curvature;
-    const yaw=root.rotation.y+turn*.5,c=Math.cos(yaw),s=Math.sin(yaw);
+    if(brake||!throttle)speed=Math.sign(v)*Math.max(0,Math.abs(v)-dt*(brake?grip.braking(input,v,throttle):drag+.42));
+    else if(v>limit)speed=Math.max(limit,v-dt*Math.min(5.45,2.8+.46*(v-limit)));
+    else speed=clamp(v+(drive-Math.sign(v)*drag)*dt,-4.5,limit);
+    const curvature=Math.tan(steer)/(2*axle),travel=(speed+v)*.5*dt,turn=grip.yaw(dt,input,v,travel*curvature);
+    const yaw=root.rotation.y+turn*.5-grip.angle,c=Math.cos(yaw),s=Math.sin(yaw);
     // Integrate the rear axle and carry the wheelbase midpoint around it.
     root.position.x+=s*travel+c*turn*axle;
     root.position.z+=c*travel-s*turn*axle;
@@ -22760,6 +22933,7 @@ function createRunabout(cabin=false){
     dy+=lift/mass*dt;dp+=tx/69*dt;dr+=tz/44*dt;
     y+=dy*dt;pitch+=dp*dt;roll+=dr*dt;
     display(curvature,travel,brake);
+    drop?.tick(dt,highGear||burst>0,ground,travel,curvature);
   }
   if(cabin){
     // Only the player gets the cabin. Both displays share a small atlas.
@@ -22839,7 +23013,7 @@ function createRunabout(cabin=false){
   }
 
   reset();
-  return {root,body,driver,wheels,get boost(){return burst},get ready(){return !cooldown},step,reset,get steer(){return steer},get speed(){return speed},set speed(v){speed=v}};
+  return {root,body,driver,wheels,get highGear(){return highGear},get roadReady(){return roadReady},get boost(){return burst},get ready(){return !cooldown},step,reset,get steer(){return steer},get speed(){return speed},set speed(v){speed=v;if(!v){grip.reset();drop?.reset();highGear=roadReady=false;burst=0}},get slidingAngle(){return grip.angle},get handbrake(){return grip.active}};
 }
 
 // Same commuter at walking scale for the external camera study.
@@ -22981,7 +23155,7 @@ function walkingBodies(root,human,limbs){
  let clock=0,phase=0,side=0,ahead=0,turn=0,speed=0;
  function setBody(name){
   if(!['human','robot'].includes(name))return chosen;
-  chosen=name;human.visible=name==='human';rig.root.visible=!human.visible;
+  chosen=name;car.driver.setBody(name);human.visible=name==='human';rig.root.visible=!human.visible;
   posing=false;intro=0;rig.root.rotation.y=0;
   return chosen
  }
@@ -23024,7 +23198,7 @@ function walkingBodies(root,human,limbs){
    }
    return
   }
-  rig.root.rotation.y=2.58*intro;
+  rig.root.rotation.y=(selected==='welcome'?3.14:2.58)*intro;
   const breath=.003*sin(clock*2.17);
   const height=.911-.046*motion-.022*strideBob+breath;
   hips.position.set(.016*roll,height,0);
@@ -24476,13 +24650,25 @@ function reset(){
 function cameraMode(){
  car.driver.head.visible=!seat;camera.fov=seat?76:55;camera.near=.045;camera.updateProjectionMatrix()
 }
+// Give the Wren longer legs only on Sunward's divided carriageways. End the
+// extra pull before the central spoke, junctions, and the turn back to town.
+function openRoad(x,z,yaw){
+ const u=Math.abs(x);
+ if(u<=links.near||u>=links.far)return 0;
+ const farm=farms[x<0?1:0],local=u-farm.center;
+ const profile=farm.profile(local),lane=Math.abs(Math.abs(z-profile.z)-profile.splitHalf);
+ const smooth=T.MathUtils.smoothstep;
+ return (1-smooth(lane,4.35,5.89))*smooth(Math.abs(Math.sin(yaw)),.57,.87)*
+  smooth(Math.min(u-links.near,links.far-u),12,164)*smooth(Math.abs(local),155,287)
+}
+
 function advance(){
  const p=car.root.position,x=p.x,z=p.z,yaw=car.root.rotation.y;
  const pressed=(a,b)=>+(keys.has(a)||keys.has(b));
  const throttle=pressed('KeyW','ArrowUp')-pressed('KeyS','ArrowDown');
  const steer=pressed('KeyA','ArrowLeft')-pressed('KeyD','ArrowRight');
  ax=sin(yaw);az=cos(yaw);hint=p.y;
- car.step(1/120,{steer,throttle,brake:keys.has('Space'),boost:pressed('ShiftLeft','ShiftRight')},wheelFloor);
+ car.step(1/120,{steer,throttle,highway:car.gt?0:openRoad(x,z,yaw),brake:keys.has('Space'),boost:pressed('ShiftLeft','ShiftRight')},wheelFloor);
  if(x===p.x&&z===p.z)return;
  const s=sin(car.root.rotation.y),c=cos(car.root.rotation.y),dir=Math.sign(car.speed||throttle);
  const nose=dir*.69;
@@ -24516,7 +24702,7 @@ function toggle(){if(streetWalker?.active())return streetWalker.camera();seat=!s
 hud.querySelector('button').onclick=toggle;hud.lastChild.onclick=reset;
 const query=params,activities=[],selected='river',jump=reset;
 function viewTools(){
- const clamp=T.MathUtils.clamp,stage=renderer.domElement;
+ const clamp=T.MathUtils.clamp,stage=renderer.domElement,zenith=Math.PI/2;
  const prefs='midtown.views.v2';
  let fov=78,speed=16;
  try{
@@ -24645,9 +24831,9 @@ function viewTools(){
  function turn(x,y){
   if(window.fly||(!x&&!y))return;
   const dx=x*.003,dy=y*.003;
-  if(active){angles.y-=dx;angles.x=clamp(angles.x-dy,-1.56,1.56)}
-  else if(streetWalker?.active()){streetWalker.turn(-dx);look=clamp(look-dy,-.85,1.46)}
-  else if(seat){pan=clamp(pan-dx,-1.48,1.48);pitch=clamp(pitch-dy,-.88,1.18)}
+  if(active){angles.y-=dx;angles.x=clamp(angles.x-dy,-zenith,zenith)}
+  else if(streetWalker?.active()){streetWalker.turn(-dx);look=clamp(look-dy,-.85,Math.PI)}
+  else if(seat){pan=clamp(pan-dx,-1.48,1.48);pitch=clamp(pitch-dy,-.88,Math.PI)}
   else orbit.turn(dx,dy)
  }
  document.addEventListener('mousemove',e=>{
@@ -24668,6 +24854,18 @@ function viewTools(){
   const cursor=window.fly?'':captured()?'none':'crosshair';
   if(stage.style.cursor!==cursor)stage.style.cursor=cursor
  }
+ // Each camera has its own downward bias. Limit the final elevation, not
+ // the input offset. YXZ keeps the heading well-defined at the zenith.
+ const viewFrame=new T.Euler(0,0,0,'YXZ');
+ function raise(delta,azimuth=0){
+  if(!delta&&!azimuth)return 0;
+  viewFrame.setFromQuaternion(camera.quaternion,'YXZ');
+  const elevation=viewFrame.x;
+  viewFrame.y+=azimuth;
+  viewFrame.x=clamp(elevation+delta,-zenith,zenith);
+  camera.quaternion.setFromEuler(viewFrame);
+  return viewFrame.x-elevation
+ }
  function tick(dt){
   const walking=streetWalker?.active();
   updateHints(walking);
@@ -24675,7 +24873,7 @@ function viewTools(){
   if(active){
    const key=c=>+shoot.has(c);
    angles.y+=(key('ArrowLeft')-key('ArrowRight'))*1.7*dt;
-   angles.x=clamp(angles.x+(key('ArrowUp')-key('ArrowDown'))*1.38*dt,-1.56,1.56);
+   angles.x=clamp(angles.x+(key('ArrowUp')-key('ArrowDown'))*1.38*dt,-zenith,zenith);
    camera.quaternion.setFromEuler(angles);
    move.set(key('KeyD')-key('KeyA'),0,key('KeyS')-key('KeyW')).applyQuaternion(camera.quaternion);
    move.y+=Math.max(key('Space'),key('KeyE'))-key('KeyQ');
@@ -24688,10 +24886,11 @@ function viewTools(){
    const value='Flight  ·  '+v.toFixed(v<10?1:0)+' m/s';
    if(glide.firstChild.textContent!==value)glide.firstChild.textContent=value
   }else{
-   if(walking)camera.rotateX(look);
+   if(walking)look=raise(look);
    else{
     look=0;
-    if(seat){camera.rotateY(pan);camera.rotateX(pitch)}
+    if(seat)pitch=raise(pitch,pan);
+    else orbit.raise(raise)
    }
    spot=null;
    if(walking&&!window.fly){
@@ -24708,38 +24907,60 @@ function viewTools(){
 }
 
 function chaseOrbit(){
- const radius=car.gt?4.18:4.04;
- let yaw=0,tilt=0,weight=0,hold=0,zoom=0;
+ // Mouse motion changes angles only. The close parked showcase is its own
+ // framing and never becomes the target for a normal chase-camera orbit.
+ const dwell=3,settle=1.24;
+ let yaw,pitch,show,elapsed,fromYaw,fromPitch,fromShow,extension;
  function reset(){
-  hold=0;yaw=car.showcase?-1.04:0;tilt=.27;zoom=weight=car.showcase?1:0
+  yaw=car.showcase?-1.04:0;pitch=0;show=car.showcase?1:0;
+  elapsed=-1;extension=1
  }
  reset();
  function turn(dx,dy){
-  zoom*=weight;
-  yaw=atan2(sin(yaw*weight-dx),cos(yaw*weight-dx));
-  tilt=T.MathUtils.clamp(.27+(tilt-.27)*weight+dy,.036,1.41);
-  weight=1;hold=1.2
+  yaw=atan2(sin(yaw-dx),cos(yaw-dx));
+  pitch=T.MathUtils.clamp(pitch+dy,-2.3,1.13);
+  elapsed=0
  }
  function tick(dt,p,eye,aim){
-  hold=max(0,hold-dt);
-  if(!hold&&abs(car.speed)>.14){
-   weight*=Math.exp(-dt*4.1);
-   if(weight<.002){weight=0;yaw=0;tilt=.27}
+  if(elapsed<0&&show&&!car.showcase&&abs(car.speed)>.1)elapsed=dwell;
+  if(elapsed>=0){
+   if(elapsed<=dwell){fromYaw=yaw;fromPitch=pitch;fromShow=show}
+   elapsed+=dt;
+   if(elapsed>dwell){
+    const t=min(1,(elapsed-dwell)/settle),k=1-t*t*t*(10+t*(-15+6*t));
+    yaw=fromYaw*k;pitch=fromPitch*k;show=fromShow*k;
+    if(t===1)elapsed=-1
+   }
   }
-  if(!weight)return;
-  // Follow the mouse immediately, easing only the change in framing.
-  zoom+=(1-zoom)*(1-Math.exp(-dt*8));
-  const blend=(a,b)=>a+weight*zoom*(b-a);
-  const a=heading+yaw*weight,dx=-sin(a),dz=-cos(a);
-  const r=blend(hypot(eye.x-p.x,eye.z-p.z),radius*cos(tilt));
-  const h=blend(eye.y,p.y+.737+sin(tilt)*radius);
-  let distance=r;
-  for(let i=1.68;i<r;i+=.18)if(support.wall(p.x+i*dx,p.z+i*dz,h,.2)){distance=i-.19;break}
-  eye.set(p.x+dx*distance,h,p.z+dz*distance);
-  aim.set(p.x-3*dx*(1-weight*zoom),blend(aim.y,p.y+.789),p.z-3*dz*(1-weight*zoom));
+  const a=heading+yaw,dx=-sin(a),dz=-cos(a);
+  const mix=(x,y)=>x+(y-x)*show;
+  const base=hypot(eye.x-p.x,eye.z-p.z);
+  const pivot=mix(1.02,.789),height=eye.y-p.y-pivot;
+  const radius=mix(hypot(base,height),4.18);
+  // Once the eye reaches its low orbit, pivot the lens independently.
+  // The camera stays above the pavement even when aimed straight up.
+  const armPitch=max(-.218,pitch);
+  const elevation=mix(atan2(height,base),.257)+armPitch;
+  const look=mix(atan2(eye.y-aim.y,base+3),.257)+armPitch;
+  const back=radius*cos(elevation),up=radius*sin(elevation);
+  // Test the actual orbit ray. Retract at walls and ease out of tight spaces.
+  let limit=1;
+  for(let i=1.1;i<back+.12;i+=.14){
+   const f=i/back;
+   if(support.wall(p.x+dx*i,p.z+dz*i,p.y+pivot+up*f,.19)){
+    limit=min(1,max(.15,(i-.22)/back));break
+   }
+  }
+  extension=limit<extension?limit:extension+(limit-extension)*(1-Math.exp(-6.4*dt));
+  eye.set(p.x+back*dx*extension,p.y+pivot+up*extension,p.z+back*dz*extension);
+  const theta=look+(elevation-look)*(1-extension);
+  aim.set(eye.x-dx*cos(theta),eye.y-sin(theta),eye.z-dz*cos(theta));
   camera.up.set(0,1,0)
  }
- return {reset,tick,turn,get weight(){return weight*zoom}}
+ function raise(tilt){
+  if(pitch<-.218)pitch=-.218-tilt(-.218-pitch)
+ }
+ return {reset,tick,turn,raise,get weight(){return show}}
 }
 
 const views=viewTools(),orbit=chaseOrbit();
@@ -24752,7 +24973,7 @@ for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
  if(!e.repeat&&e.code==='KeyC')toggle();
  if(e.code==='KeyB'){
   const agent=streetWalker.walker;
-  if(!e.repeat&&streetWalker.active())agent.setBody(agent.bodyName()==='robot'?'human':'robot');
+  if(!e.repeat)agent.setBody(agent.bodyName()==='robot'?'human':'robot');
   return
  }
  if(!e.repeat&&e.code==='KeyR')reset();
@@ -24777,18 +24998,12 @@ function frame(dt){
    const gap=delta(wrenLane.m,c.m)*c.dir;
    if(gap>0)d=min(d,max(2.9,gap-c.half-.22))
   }
-  // Retract the chase camera when reversing against a facade.
-  for(let r=1.25;r<d;r+=.18){
-   if(support.wall(p.x-r*sin(heading),p.z-r*cos(heading),p.y+1.46,.19)){
-    d=max(.95,r-.2);break
-   }
-  }
   eye.set(p.x-d*sin(heading),p.y+2.18+.025*abs(car.speed),p.z-d*cos(heading));
   aim.set(p.x+3*sin(heading),p.y+1.06,p.z+3*cos(heading));camera.up.set(0,1,0);orbit.tick(dt,p,eye,aim)
  }
  
  camera.position.copy(eye);camera.lookAt(aim);camera.updateMatrixWorld();
- const text=Math.round(car.speed*3.6)+' km/h'+(car.boost?' · Boost':car.ready?'':' · Charging');
+ const text=Math.round(car.speed*3.6)+' km/h'+(car.handbrake?' · Handbrake':car.highGear?' · High gear':car.boost?' · Boost':car.roadReady?' · Shift ↑':car.ready?'':' · Charging');
  if(text!==speedText){meter.value=text;speedText=text}
 }
 reset();cameraMode();
@@ -24880,6 +25095,240 @@ return window.streetWren={views,setBody:streetWalker.walker.setBody,bodyName:str
         materialsOf(m).forEach(wrapMaterial);
       });
     }
+
+// North is -Z on the unrolled deck. Build the ink once from the same warped
+// lots, drive curves and farm lanes that the collision model uses.
+function districtMap(game){
+ const {flow,city,gates,links,car,streetWalker,views,camera,farms}=game;
+ const {abs,hypot,min,max,round,atan2,PI}=Math;
+ const panel=document.createElement('section');
+ panel.id='mi-radar';panel.setAttribute('aria-label','Local map');
+ panel.innerHTML='<button id="mi-fold" type="button" aria-controls="mi-chart" title="Toggle minimap (M)"><span></span><kbd>M</kbd></button><canvas id="mi-chart" aria-label="Nearby places. Select a marker to track it."></canvas>';
+ document.getElementById('host').append(panel);
+ const style=document.createElement('style');
+ style.textContent=`
+ #mi-radar{position:fixed;left:var(--mi-pad);bottom:var(--mi-pad);width:clamp(190px,15.4vw,252px);z-index:90;
+ border:1px solid #afdce64d;border-radius:15px;overflow:hidden;background:#0b1d2af5;
+ box-shadow:0 3px 15px #020d1733,inset 0 1px #e1fcff0a;font:600 12px/1.2 "Segoe UI",system-ui;color:#efffff;user-select:none}
+ #mi-radar[hidden],#mi-radar.folded canvas{display:none!important}
+ #mi-fold{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;background:none;color:inherit;border:0;padding:7px 10px;cursor:pointer;font:inherit;text-align:left}
+ #mi-fold span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ #mi-fold span::before{content:"";display:inline-block;width:6px;height:6px;transform:rotate(45deg);background:var(--mi-cyan);margin:0 8px 2px 1px}
+ #mi-fold kbd{font:600 10px system-ui;color:var(--mi-mid);border:1px solid #88abb766;padding:0 4px;border-radius:4px}
+ #mi-fold:hover{background:#82ffeb11}
+ #mi-radar.folded{width:auto;border-radius:10px}
+ #mi-chart{display:block;position:static!important;inset:auto!important;width:100%!important;height:auto!important;aspect-ratio:1.24;cursor:crosshair;touch-action:manipulation;outline-offset:-2px}
+ @media(max-width:1260px){#mi-radar{bottom:calc(var(--mi-pad) + 71px);width:176px}}
+ @media(max-width:720px),(max-height:545px){#mi-radar{bottom:calc(var(--mi-pad) + 58px);width:149px;font-size:11px}#mi-fold{padding:5px 8px}}
+ @media(max-height:415px){#mi-radar{width:126px}}
+ body:has(#interact:not([hidden])) #mi-radar{bottom:calc(var(--mi-pad) + 128px)}
+ @media(min-width:860px){body:has(#interact:not([hidden])) #mi-radar{bottom:calc(var(--mi-pad) + 71px)}}
+ @media(min-width:1261px){body:has(#interact:not([hidden])) #mi-radar{bottom:var(--mi-pad)}}
+ `;
+ document.head.append(style);
+ const fold=panel.firstChild,title=fold.firstChild,canvas=panel.lastChild;
+ const map=document.createElement('canvas');map.width=5056;map.height=660;
+ const m=map.getContext('2d'),ctx=canvas.getContext('2d');
+ m.translate(2528,330);m.lineJoin=m.lineCap='round';
+ const places=[];
+ const point=(x,z)=>flow?flow.map(x,z):{x,z};
+ const pin=(x,z,name,type=0)=>places.push({...point(x,z),name,type});
+ function line(arr,w,col){
+  m.beginPath();for(const p of arr)m.lineTo(p.x,p.z);
+  m.strokeStyle=col;m.lineWidth=w;m.stroke()
+ }
+ function strip(a,b,fn,w,c){
+  const n=Math.ceil(abs(b-a)/3),path=[];
+  for(let i=0;i<=n;i++)path.push(fn(a+(b-a)*i/n));
+  line(path,w,c)
+ }
+ function lot(x,z,w,d,c){
+  m.beginPath();
+  for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+   const q=point(x+a*w/2,z+b*d/2);m.lineTo(q.x,q.z)
+  }
+  m.closePath();m.fillStyle=c;m.fill()
+ }
+ m.fillStyle='#183d39';m.fillRect(-links.end,-320,links.end*2,640);
+ const road='#67909c',route='#98bbc2';
+ m.fillStyle='#152c39';m.fillRect(-405,-316,810,632);
+ for(const f of farms){
+  const world=u=>f.side*(f.center+u);
+  const start=world(-f.L);
+  for(let i=0;i<16;i++){
+   m.fillStyle=['#22493d','#22453f','#304e40','#1b423e'][i%4];
+   m.fillRect(start+f.side*i*f.L/8,-219,f.side*(f.L/8-3),437)
+  }
+  strip(-f.L,f.L,u=>({x:world(u),z:233}),13,'#225e71');
+  strip(-f.L,f.L,u=>({x:world(u),z:f.villageRoad(u)}),7,road);
+  line([{x:world(-158),z:213},{x:world(-158),z:f.villageRoad(-158)}],6,road);
+  for(const q of f.homes||[])lot(world(q.x),q.z,q.w,9,'#618779');
+  for(const e of f.farmExits){
+   const pad=world(e.localX-10.8);
+   lot(pad,e.z,60,25,'#416361');
+   const samples=[];
+   for(let j=0;j<=36;j++){const p=mapFarmPath(e,j/36);samples.push({x:world(p.x),z:p.z})}
+   line(samples,6,road);
+   pin(pad,e.z,'Farm '+e.id,2)
+  }
+  const east=f.side>0;
+  pin(world(-87),f.villageRoad(-87)+10,east?'Seed library':'Apple stall',1);
+  pin(world(152),f.villageRoad(152)-10,'Market',1);
+  pin(world(472),f.villageRoad(472)+10,'Market',1);
+  pin(world(764),f.villageRoad(764)-10,'Market',1);
+  pin(world(421),220,'Hillside',2);
+  pin(world(-638),-28,'Crop flight',3);
+  pin(world(0),0,'Spire',0);
+  pin(f.side*(links.end-29),0,'Turnaround',4)
+ }
+ if(city){
+  for(const p of city.parks)lot(p.x,p.z,p.w,p.d,'#28584d');
+  for(const b of city.lots)lot(b.x,b.z,b.w-1,b.d-1,b.h>60?'#385467':'#294657');
+  for(const g of Object.values(gates.fields))for(const p of g.homes)lot((g===gates.fields[1]?1:-1)*p.x,p.z,p.w,10,'#618779');
+  for(let j=-5;j<=5;j++){
+   strip(j?-400:-449,j?400:440,x=>point(x,j?54*j:city.bend(x)),j?9:11,road);
+   strip(-270,270,z=>point(j*80,z),9,road)
+  }
+  strip(-270,270,z=>point(-z*80/270,z),11,route);
+  lot(0,0,137,96,'#335461');
+  for(const s of [-1,1]){
+   line([{x:-72,z:0},{x:-21,z:s*15},{x:21,z:s*15},{x:72,z:0}],6,'#84a7ad');
+   line([{x:0,z:-49},{x:s*15,z:-20},{x:s*15,z:20},{x:0,z:49}],6,'#84a7ad')
+  }
+  pin(0,0,'Migration',0);pin(-64,-3,'Cinema',3);pin(42,-10,'Bazaar',1);
+  pin(-48,24,'Steps',4);pin(-207,-207,'Tea terrace',1);
+  pin(-360,-189,'Park',2);pin(-310,-261.6,'Earth view',3);
+  pin(102,279,'Promenade',2);pin(-449,8.7,'Market',1);
+  pin(-512,111,'Orchard',2);pin(440,0,'Overlook',3);
+  for(const a of city.parks.filter(a=>a.w>40&&a.d>25)){
+   if(!places.some(p=>hypot(p.x-a.x,p.z-a.z)<92))pin(a.x,a.z,'Garden',2)
+  }
+ }else{
+  m.fillStyle='#225e71';m.beginPath();m.ellipse(-72,6,88,52,0,0,2*PI);m.fill();
+  line(game.sample,7,road);
+  pin(207,52,'Migration',0);pin(-104,134,'Market',1);pin(-72,6,'Lagoon',3);
+  pin(-213,58,'Residences',4);pin(278,0,'East lift',4)
+ }
+ // The two lane traces include the real end turns and connector curves.
+ for(const path of [links.route,links.reverseRoute])line(path,5,route);
+ let hidden=false,goal=null,last=-1e6,w=0,h=0,dpr=0;
+ const storage='meridian.minimap.v1';
+ try{hidden=localStorage.getItem(storage)==='off'}catch{}
+ function configure(){
+  panel.classList.toggle('folded',hidden);fold.setAttribute('aria-expanded',String(!hidden));
+  fold.setAttribute('aria-label',hidden?'Show minimap (M)':'Hide minimap (M)');
+  if(hidden)title.textContent='Minimap';
+  last=-1e6
+ }
+ function toggle(){
+  hidden=!hidden;configure();fold.blur();
+  try{localStorage.setItem(storage,hidden?'off':'on')}catch{}
+ }
+ configure();fold.onclick=toggle;
+ window.addEventListener('keydown',e=>{
+  if(e.code!=='KeyM'||e.repeat||e.altKey||e.ctrlKey||e.metaKey||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
+  e.preventDefault();toggle()
+ });
+ const colors=['#ffd186','#ffa486','#93e5a9','#82ddfa','#d7c2ff'];
+ const glyphs=['M0 -5L1.6 -1.7 5 -1.5 2.4 1 3 4.6 0 3 -3 4.6 -2.4 1 -5 -1.5 -1.6 -1.7Z',
+ 'M-4 -1H4V4H-4ZM-5 -2L-3 -5H3L5 -2Z',
+ 'M0 -5L4 -1H2L5 2H1V5H-1V2H-5L-2 -1H-4Z',
+ 'M-5 -2H-2L-1 -4H2L3 -2H5V4H-5ZM-2 1A2 2 0 1 0 2 1A2 2 0 1 0 -2 1',
+ 'M0 -5L5 0 0 5 -5 0Z'].map(d=>new Path2D(d));
+ const hit=[];
+ function under(e){
+  const r=canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  return hit.find(a=>abs(x-a.x)<=a.rx&&abs(y-a.y)<=a.ry)?.p
+ }
+ canvas.onpointermove=e=>{
+  const a=under(e);canvas.style.cursor=a||goal?'pointer':'crosshair';
+  canvas.title=a?(a===goal?'Clear ':'Track ')+a.name:goal?'Clear waypoint':'Select a place to track it'
+ };
+ canvas.onclick=e=>{const a=under(e);goal=a&&a!==goal?a:null;last=-1e6};
+ const fmt=d=>d>=1000?(d/1000).toFixed(1)+' km':round(d)+' m';
+ function draw(now=performance.now()){
+  const overview=!!window.fly;
+  if(panel.hidden!==overview)panel.hidden=overview;
+  if(overview||hidden||now-last<50)return;
+  last=now;
+  const width=canvas.clientWidth,height=canvas.clientHeight,pixel=min(2,devicePixelRatio||1);
+  if(!width||!height)return;
+  if(w!==width||h!==height||dpr!==pixel){
+   w=width;h=height;dpr=pixel;
+   canvas.width=round(w*dpr);canvas.height=round(h*dpr)
+  }
+  const flying=views.active(),walking=streetWalker.active();
+  const actor=walking?streetWalker.walker.root:car.root;
+  const p=flying?camera.position:actor.position,x=p.x,z=p.z;
+  const near=1-THREE.MathUtils.smoothstep(abs(x),335,645);
+  const range=(city?(walking?155:201):246)*near+397*(1-near)+(flying?max(0,p.y)*1.32:0);
+  const k=w/(2*range),cx=w/2,cy=h/2;
+  const region=abs(x)<405?(city?(hypot(x,z)<68?'Migration Square':'Midtown'):'Meridian River'):(x<0?'Sunward West':'Sunward East');
+  const label=goal?goal.name+'  ·  '+fmt(hypot(goal.x-x,goal.z-z)):region;
+  if(title.textContent!==label)title.textContent=label;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#102533';ctx.fillRect(0,0,w,h);
+  ctx.drawImage(map,2528+x-cx/k,330+z-cy/k,w/k,h/k,0,0,w,h);
+  const view=camera.matrixWorld.elements,a=atan2(view[2],view[0]);
+  const direction=flying?a:PI-actor.rotation.y;
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(a);
+  const light=ctx.createRadialGradient(0,0,4,0,0,h*.42);
+  light.addColorStop(0,'#a2fff971');light.addColorStop(1,'#92ffe800');ctx.fillStyle=light;
+  ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,h*.42,-2.2,-.94);ctx.fill();ctx.restore();
+  const box=(x,y,w,h,r,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
+  const dot=(x,y,r,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.arc(x,y,r,0,PI*2);ctx.fill()};
+  ctx.font='bold 11px "Segoe UI",system-ui';ctx.textBaseline='middle';ctx.textAlign='center';
+  ctx.lineJoin='round';hit.length=0;
+  const busy=[{x:cx,y:cy,rx:11,ry:11},{x:w-14,y:14,rx:12,ry:13},{x:26,y:h-11,rx:25,ry:11}];
+  function open(x,y,rx,ry){
+   return x-rx>1&&y-ry>1&&x+rx<w-1&&y+ry<h-1&&!busy.some(b=>abs(x-b.x)<rx+b.rx&&abs(y-b.y)<ry+b.ry)
+  }
+  const candidates=places.map(p=>({p,u:(p.x-x)*k,v:(p.z-z)*k}));
+  if(walking||flying)candidates.push({p:{name:'Parked car',type:4,vehicle:true},u:(car.root.position.x-x)*k,v:(car.root.position.z-z)*k});
+  if(goal?.vehicle&&!walking&&!flying){goal=null;last=-1e6}
+  const score=({p,u,v})=>p===goal?-1e4:hypot(u,v)-(p.type===0?26:0);
+  const marks=[];
+  for(let {p,u,v} of candidates.sort((a,b)=>score(a)-score(b))){
+   if(goal?.vehicle&&p.vehicle){goal=p}
+   const tracked=p===goal;
+   if(tracked){
+    const scale=max(1,abs(u)/(cx-13),abs(v)/(cy-13));u/=scale;v/=scale
+   }
+   const X=cx+u,Y=cy+v;
+   if(!tracked&&!open(X,Y,9,9))continue;
+   if(tracked&&hypot(u,v)<13){
+    dot(cx,cy,13,'#ffd18677');hit.push({p,x:cx,y:cy,rx:13,ry:13});continue
+   }
+   const b={p,x:X,y:Y,rx:9,ry:9};marks.push(b);busy.push(b);hit.push(b)
+  }
+  let names=0;
+  for(const {p,x:X,y:Y} of marks){
+   const active=goal===p,col=active?'#fff3c4':colors[p.type];
+   if(active)dot(X,Y,10,'#ffb354');
+   dot(X,Y,8,'#0b1c2c');dot(X,Y,6.45,col);
+   ctx.save();ctx.translate(X,Y);ctx.fillStyle='#10222d';ctx.fill(glyphs[p.type],'evenodd');ctx.restore();
+   if(names>=(w<170?1:3))continue;
+   const rx=Math.ceil(ctx.measureText(p.name).width/2)+4;
+   for(const [dx,dy] of [[0,18],[0,-18],[rx+10,0],[-rx-10,0]]){
+    const x=X+dx,y=Y+dy;
+    if(!open(x,y,rx,8))continue;
+    box(x-rx,y-8,rx*2,16,5,'#0b1927ed');
+    ctx.fillStyle=col;ctx.fillText(p.name,x,y-.3);
+    const label={p,x,y,rx,ry:8};busy.push(label);hit.push(label);names++;break
+   }
+  }
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(direction);
+  ctx.strokeStyle='#0a1a25';ctx.lineWidth=3;ctx.fillStyle='#98fff4';
+  ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(7.2,7);ctx.lineTo(0,4.7);ctx.lineTo(-7.2,7);ctx.closePath();ctx.stroke();ctx.fill();ctx.restore();
+  dot(w-14,14,10,'#0b202eeb');ctx.fillStyle='#d7faff';ctx.fillText('N',w-14,14);
+  const metres=k>.43?50:k>.21?100:200;
+  ctx.font='600 10px system-ui';ctx.textAlign='left';
+  box(5,h-20,41,17,5,'#102330e0');ctx.fillStyle='#e1f5ff';ctx.fillText(metres+' m',10,h-13);
+  ctx.fillRect(9,h-6,metres*k,1.4)
+ }
+ return draw
+}
+
 // The controls remain the game's own buttons, ranges and selects. Mirror only
 // the live speed and mode, and redraw the speed arc when the reading changes.
 function installInstruments(game){
@@ -24955,9 +25404,9 @@ function installInstruments(game){
  },true);
  // Keep shortcuts grouped by mode. Selected locations may change modes
  // without a keyboard event (including from a saved link).
- const common=[['Mouse','Click the scene to look'],['Esc','Release mouse'],['?','Toggle controls']];
+ const common=[['Mouse','Click the scene to look'],['Esc','Release mouse'],['M','Minimap · click a pin to track'],['?','Toggle controls']];
  const walking=[['W S','Forward / back'],['A D','Strafe'],['Q E','Turn'],['Shift','Sprint'],['B','Change body'],['F','Enter car']];
- const driving=[['W S','Accelerate / reverse'],['A D','Steer'],['Space','Brake'],['Shift','Boost'],['F','Get out'],['R','Reset']];
+ const driving=[['W S','Accelerate / brake & reverse'],['A D','Steer'],['Space','Handbrake · steer to slide'],['Shift',game.car.gt?'Boost':'Boost · hold on highway for high gear'],['F','Get out'],['R','Reset']];
  const flight=[['W S','Forward / back'],['A D','Strafe'],['Q E','Descend / climb'],['Wheel','Flight speed'],['Shift','Five times faster'],['G','Return'],['F','Enter car'],['R','Reset']];
  function shortcuts(mode){
   let rows=mode==='overview'?[['G','Fly'],['W A S D','Leave overview'],['?','Toggle controls']]:
@@ -24982,7 +25431,7 @@ function installInstruments(game){
    face.setAttribute('aria-valuetext',txt);face.setAttribute('aria-valuenow',Math.abs(Number(match[1])));
    face.setAttribute('aria-valuemax',Math.max(range,Math.abs(Number(match[1]))));
    arc.style.strokeDashoffset=100-Math.min(100,Math.abs(Number(match[1]))*100/range);
-   face.classList.toggle('mi-boost',txt.includes('Boost'))
+   face.classList.toggle('mi-boost',txt.includes('Boost')||txt.includes('High gear')||txt.includes('Handbrake'))
   }
  }
  const gauge=instrument(bar);
@@ -25004,8 +25453,10 @@ function installInstruments(game){
  back.dataset.key='G';back.textContent='Return';buttonTitle(back,'Return from flight (G)');
  flightHint.before(el('div','mi-air',icon('fly')+'Flight'));
  flightHint.after(el('div','mi-wheel','Wheel speed · Shift ×5'));
+ const syncMap=districtMap(game);
  let mode='',lastBody='',lastHint='',status='';
  return function sync(){
+  syncMap();
   const state=window.fly?'overview':game.views.active()?'flight':game.streetWalker.active()?'foot':'car';
   if(mode!==state){
    mode=state;shortcuts(mode);
@@ -25015,7 +25466,7 @@ function installInstruments(game){
   if(mode==='flight'){airGauge(flightMeter.textContent,160);return}
   if(mode==='overview')return;
   const read=meter.value;
-  gauge(read,mode==='foot'?8:102);
+  gauge(read,mode==='foot'?8:game.car.gt?102:110);
   const extra=mode==='car'&&read.includes(' · ')?read.split(' · ')[1]:'';
   if(extra!==status){status=extra;boost.textContent=extra}
   if(!body.hidden){
