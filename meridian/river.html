@@ -23224,18 +23224,44 @@ function kiteRig(parent){
   });
   return {s,thigh,shin,sole,arm,fore}
  });
+ // Bend the actual shoulder and elbow chains. The gold arm sits above
+ // the other one, with each wrist reaching the opposite upper arm.
+ const down=new T.Vector3(0,-1,0);
+ const aim=(x,y,z)=>new T.Quaternion().setFromUnitVectors(down,new T.Vector3(x,y,z).normalize());
+ for(const part of parts){
+  const top=part.s===1;
+  part.foldArm=top?aim(-.036,-.145,.249):aim(.032,-.249,.145);
+  part.foldFore=part.foldArm.clone().invert().multiply(
+   top?aim(-.373,.132,.013):aim(.381,.075,.079))
+ }
  return {root,hips,trunk,head,eyes,parts}
+}
+
+// Sets keep physical press order, including when the older key repeats.
+// Roll from Q onto E (or the arrow keys) without a dead zone.
+function walkSteering(keys){
+ let turn=0;
+ for(const code of keys){
+  if(code==='KeyQ'||code==='ArrowLeft')turn=1;
+  if(code==='KeyE'||code==='ArrowRight')turn=-1
+ }
+ return turn
+}
+function switchWalkKeys(keys,onFoot){
+ // Drop throttle, braking and steering on transfer. Preserve an on-foot
+ // turn pressed just before leaving the car, even without key repeat.
+ for(const code of keys)if(!onFoot||(code!=='KeyQ'&&code!=='KeyE'))keys.delete(code)
 }
 
 function walkingBodies(root,human,limbs){
  const {sin,cos,hypot,min,max,abs,atan2,acos,exp,PI}=Math,rig=kiteRig(root);
  const {trunk,hips,head,eyes,parts}=rig;
- let chosen='',intro=0,posing=false;
+ let chosen='',intro=0,posing=false,fold=0,portraitYaw=0;
  let clock=0,phase=0,side=0,ahead=0,turn=0,speed=0;
  function setBody(name){
   if(!['human','robot'].includes(name))return chosen;
   chosen=name;car.driver.setBody(name);human.visible=name==='human';rig.root.visible=!human.visible;
-  posing=false;intro=0;rig.root.rotation.y=0;
+  posing=false;intro=fold=0;rig.root.rotation.y=0;
   return chosen
  }
  setBody(query.get('body')==='human'?'human':'robot');
@@ -23250,8 +23276,13 @@ function walkingBodies(root,human,limbs){
  // Animate the accepted displacement after the wall/kerb solver has run.
  // This keeps the legs quiet when pushing against a closed storefront.
  function pose(dt,dx,dz,steer){
-  if(dx||dz||steer)posing=false;
+  if(posing&&(dx||dz||steer)){
+   if(selected==='welcome'&&steer>0)portraitYaw=-PI;
+   posing=false
+  }
   if(!posing)intro*=exp(-11*dt);
+  fold=max(0,fold-(!posing?dt*3.65:0));
+  const crossed=fold*fold*(3-2*fold);
   const yaw=root.rotation.y,v=hypot(dx,dz);
   const k=1-exp(-dt*19),rate=dt?v/dt:0;
   const w=v>1e-7?1/v:0;
@@ -23277,22 +23308,22 @@ function walkingBodies(root,human,limbs){
    }
    return
   }
-  rig.root.rotation.y=(selected==='welcome'?3.14:2.58)*intro;
+  rig.root.rotation.y=portraitYaw*intro;
   const breath=.003*sin(clock*2.17);
   const height=.911-.046*motion-.022*strideBob+breath;
-  hips.position.set(.016*roll,height,0);
-  trunk.rotation.set(ahead*(.061+.137*sprint)+breath,.12*roll-.19*side,-.136*side-.052*turn);
-  head.rotation.set(-trunk.rotation.x*.77+.026*sin(2*clock),.079*sin(1.15*clock)+.47*side+.26*turn+.22*intro-.067*roll,.044*sin(clock*1.7)+.074*side);
+  hips.position.set(.016*roll+.031*crossed,height,0);
+  trunk.rotation.set(ahead*(.061+.137*sprint)+breath-.042*crossed,.12*roll-.19*side-.15*crossed,-.136*side-.052*turn+.027*crossed);
+  head.rotation.set(-trunk.rotation.x*.77+.026*sin(2*clock)+.04*crossed,.079*sin(1.15*clock)+.47*side+.26*turn+.22*intro+.15*crossed-.067*roll,.044*sin(clock*1.7)+.074*side-.112*crossed);
   eyes.scale.y=max(.09,min(1,abs(clock%3.53-2.83)*11));
   const stance=.46-.133*abs(side)-.092*sprint;
-  for(const {s,thigh,shin,sole,arm,fore} of parts){
+  for(const {s,thigh,shin,sole,arm,fore,foldArm,foldFore} of parts){
    // Linear travel on the ground, eased return in the air. Lateral steps
    // widen the outside hip first so the feet never pass through each other.
    const t=(phase+(s===1?0:.5))%1,u=max(0,(t-stance)/(1-stance));
    const travel=stride*stance*(t<stance?.5-t/stance:u*u*(3-2*u)-.5);
    const lift=sin(PI*u)**2*motion*(.122+.067*sprint);
-   const x=s*max(.014*abs(side),s*side*travel+.105*abs(side))-hips.position.x;
-   const z=travel*(ahead-.25*turn*s)+.016;
+   const x=s*(max(.014*abs(side),s*side*travel+.105*abs(side))+.067*crossed)-hips.position.x;
+   const z=travel*(ahead-.25*turn*s)+.016-s*.075*crossed;
    const down=height-.092-lift,vertical=hypot(x,down);
    // Equal 42.5 cm links. Solve the hip roll first, then the two-link
    // sagittal chain and counter-rotate the sole to keep it level.
@@ -23300,15 +23331,21 @@ function walkingBodies(root,human,limbs){
    thigh.rotation.set(-atan2(z,vertical)-bend,0,atan2(x,down),'ZXY');
    shin.rotation.x=2*bend;
    sole.quaternion.copy(thigh.quaternion).multiply(shin.quaternion).invert();
-   sole.rotateY(s*.042+.33*side);sole.rotateX(lift*(.5-u)*3);
-   arm.rotation.x=.04+1.38*travel*ahead+.11*s*turn;
-   arm.rotation.z=s*(.126+.051*sin(2*clock)+.116*abs(side))-.9*travel*side;
-   fore.rotation.x=-.23-.36*motion-.45*sprint-.14*s*roll;
+   sole.rotateY(s*(.042+.128*crossed)+.33*side);sole.rotateX(lift*(.5-u)*3);
+   arm.rotation.set(.04+1.38*travel*ahead+.11*s*turn,0,
+    s*(.126+.051*sin(2*clock)+.116*abs(side))-.9*travel*side);
+   fore.rotation.set(-.23-.36*motion-.45*sprint-.14*s*roll,0,0);
+   if(crossed){
+    // Unfold forward before dropping the elbows clear of the chest.
+    arm.quaternion.slerp(foldArm,1-(1-crossed)**2);
+    fore.quaternion.slerp(foldFore,crossed*crossed)
+   }
   }
  }
  pose(0,0,0,0);
  return {root,step,pose,setBody,bodyName:()=>chosen,
-  showcase(){setBody('robot');side=ahead=speed=turn=0;intro=1;posing=true;pose(0,0,0,0)},
+  showcase(){setBody('robot');side=ahead=speed=turn=0;intro=1;posing=true;
+   fold=selected==='welcome'?1:0;portraitYaw=fold?PI:2.58;pose(0,0,0,0)},
   dismiss(){posing=false;intro=0},get intro(){return intro}}
 }
 
@@ -23572,7 +23609,7 @@ function createMeridianWalk({T,scene,camera,car,keys,hud,meter,ground,blocked,de
  }
  function switchMode(){
   if(!onFoot&&!getOut())return;
-  onFoot=!onFoot;keys.clear();car.speed=pace=0;
+  onFoot=!onFoot;switchWalkKeys(keys,onFoot);car.speed=pace=0;
   button.textContent=onFoot?'Drive':'Walk';label.textContent=onFoot?'On foot':title;
   hint.textContent=onFoot?'WASD walk · Shift jog · C camera · G drive':help;
   car.driver.show(!onFoot);
@@ -23590,7 +23627,7 @@ function createMeridianWalk({T,scene,camera,car,keys,hud,meter,ground,blocked,de
  function frame(dt){
   if(!onFoot)return;
   const direction=held('KeyW','ArrowUp')-held('KeyS','ArrowDown');
-  control.steer=held('KeyQ','ArrowLeft')-held('KeyE','ArrowRight');
+  control.steer=walkSteering(keys);
   const side=Number(keys.has('KeyA'))-Number(keys.has('KeyD'));
   const paceScale=(held('ShiftLeft','ShiftRight')?1.92:1)/max(1,hypot(direction,side));
   control.throttle=direction*paceScale;control.strafe=side*paceScale;
@@ -24880,6 +24917,9 @@ function viewTools(){
  }
  interact.onclick=action;
  for(const type of ['keydown','keyup'])window.addEventListener(type,e=>{
+  // A modifier pressed after Q, or focus moving to a slider, used to
+  // swallow the release and leave that turn active against the next one.
+  if(type==='keyup'){keys.delete(e.code);shoot.delete(e.code)}
   if(e.target?.tagName==='SELECT'||e.altKey||e.ctrlKey||e.metaKey)return;
   const down=type==='keydown',code=e.code;
   // Escape belongs to pointer lock first, even when Chromium unlocks
