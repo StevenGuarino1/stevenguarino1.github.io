@@ -16203,7 +16203,7 @@ function walkAt(x,z,yaw){const p=flow.map(x,z);streetWalker.visit(p.x,p.z,flow.y
 function parkAt(x,z,yaw,h){const p=flow.map(x,z);place(p.x,p.z,flow.yaw(x,z,yaw),h)}
 for(const route of [links.route,links.reverseRoute])for(const p of route)Object.assign(p,flow.map(p.x,p.z));
 let selected=query.get('start')||(car.gt?'drive':'welcome');
-const stops={robot:'Kite · robot',highway:'Sunward highway',mirrors:'Sun mirrors',welcome:'Square arrival',couriers:'Glass couriers',flight:'Crop flight',west:'West',apples:'Apple stall',orchard:'Orchard',market:'Market',park:'Park',square:'Migration Square',drive:'Drive',cross:'Square drive',walk:'Cinema walk',pool:'Fountain',tea:'Tea terrace',steps:'Steps',organ:'Light organ',orbit:'Orbit',bazaar:'Night market',earth:'Earth view',hills:'Hillside homes',rim:'Promenade',east:'East',seeds:'Seed library',look:'Overlook',sky:'Skyline',map:'Map'};
+const stops={robot:'Kite · robot',highway:'Sunward highway',mirrors:'Sun mirrors',clouds:'Cloud watch',welcome:'Square arrival',couriers:'Glass couriers',flight:'Crop flight',west:'West',apples:'Apple stall',orchard:'Orchard',market:'Market',park:'Park',square:'Migration Square',drive:'Drive',cross:'Square drive',walk:'Cinema walk',pool:'Fountain',tea:'Tea terrace',steps:'Steps',organ:'Light organ',orbit:'Orbit',bazaar:'Night market',earth:'Earth view',hills:'Hillside homes',rim:'Promenade',east:'East',seeds:'Seed library',look:'Overlook',sky:'Skyline',map:'Map'};
 const nav=document.querySelector('#places');
 const destinations=document.createElement('select');
 function setup(){
@@ -16220,7 +16220,7 @@ function setup(){
  if(!location.pathname.endsWith('/Midtown-Drive.html')){
   region('Meridian',{river:'Meridian River Drive',lotus:'Lotus Park'})
  }
- region('Sunward',{highway:stops.highway,mirrors:stops.mirrors,hills:stops.hills,west:'West approach',east:'East approach',orchard:'Orchard',apples:'Apple stall',seeds:'Seed library',flight:'Crop flight',market:'Market',couriers:'Glass couriers'});
+ region('Sunward',{highway:stops.highway,mirrors:stops.mirrors,clouds:stops.clouds,hills:stops.hills,west:'West approach',east:'East approach',orchard:'Orchard',apples:'Apple stall',seeds:'Seed library',flight:'Crop flight',market:'Market',couriers:'Glass couriers'});
  region('Midtown',{cross:stops.cross,...Object.fromEntries(Object.entries(stops).filter(([id])=>!destinations.querySelector('option[value="'+id+'"]')))});
  destinations.onchange=()=>{
   const id=destinations.value;destinations.blur();
@@ -16256,6 +16256,7 @@ function visitStop(){
   streetWalker.camera();streetWalker.walker.showcase();streetWalker.frame(0)
  }
  if(selected==='couriers'){walkAt(-449,8.7,.12);views.tilt(-.14)}
+ if(selected==='clouds'){walkAt(-820,10,-1.18);views.tilt(.76)}
  if(selected==='mirrors'){walkAt(1040,-17,3.18);views.tilt(.46)}
  if(selected==='flight'){walkAt(826,-28,-2.54);views.tilt(.055);farms[0].cueFlight()}
  if(selected==='square'){walkAt(.18,-46.13,-.004);views.tilt(.6)}
@@ -16288,6 +16289,10 @@ function jump(id){
   parkAt(x,z,car.gt?0:.052,logical.wheel(x,z,0))
  }
  else if(selected==='flight'){const p=farms[0].profile(-638);parkAt(826,p.z-p.splitHalf-2.35,-half,p.h)}
+ else if(selected==='clouds'){
+  const u=846-farmCenter,f=farms[1],r=f.profile(u),b=f.profile(u+1);
+  parkAt(-846,r.z+r.splitHalf+2.35,atan2(-1,b.z+b.splitHalf-r.z-r.splitHalf),r.h)
+ }
  else if(selected==='mirrors'){
   const u=1040-farmCenter,f=farms[0],r=f.profile(u),b=f.profile(u+1);
   parkAt(1040,r.z+r.splitHalf+2.35,atan2(1,b.z+b.splitHalf-r.z-r.splitHalf),r.h)
@@ -18675,6 +18680,116 @@ void main() {
 let ticker=0;
 const plan=new THREE.OrthographicCamera(-500,500,350,-350,1,1900);
 window.testCity={scene,renderer,camera,ring,cloud};
+// Condensation under the farm vault. Its wind follows the curve of the deck.
+// Independent of the distant Earth clouds and the Cloudbreak station.
+const sunwardMist=(()=>{
+ if(new URLSearchParams(location.search).get('clouds')==='off')return null;
+ const T=THREE,grid=32,data=new Uint8Array(grid**3);
+ let seed=19378;
+ for(let i=0;i<data.length;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  data[i]=seed>>>24
+ }
+ const gust=new T.Data3DTexture(data,grid,grid,grid);
+ gust.format=T.RedFormat;gust.type=T.UnsignedByteType;
+ gust.wrapS=gust.wrapT=gust.wrapR=T.RepeatWrapping;
+ gust.minFilter=gust.magFilter=T.LinearFilter;gust.needsUpdate=true;
+ // Deck station, height, lateral offset, along-wind, vertical and crosswind
+ // radii. Keep the central spokes clear and leave gaps around the collectors.
+ const banks=[
+  [871,238,110,157,15,65],[1008,264,55,147,12,58],
+  [1183,243,120,136,22,68],[1240,223,94,109,9,64],
+  [1689,270,41,109,12,65],[1851,248,109,174,19,72],
+  [2014,237,72,133,11,46],[2130,260,128,115,12,52]
+ ];
+ const clock={value:0};
+ const material=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,depthTest:true,side:T.BackSide,
+  uniforms:{gust:{value:gust},weatherTime:clock,daylight:{value:renderer.toneMappingExposure}},
+  vertexShader:`
+   #include <common>
+   #include <logdepthbuf_pars_vertex>
+   varying vec3 p,eye,extent,lit;
+   varying float phase;
+   void main(){
+    vec3 centre=instanceMatrix[3].xyz;
+    mat3 basis=mat3(instanceMatrix);
+    extent=vec3(length(basis[0]),length(basis[1]),length(basis[2]));
+    eye=((cameraPosition-centre)*basis)/(extent*extent);
+    lit=(normalize(vec3(-.56,.79,.26))*basis)/extent;
+    phase=centre.x*.006;
+    p=position;
+    gl_Position=projectionMatrix*viewMatrix*vec4(centre+basis*p,1.);
+    #include <logdepthbuf_vertex>
+   }`,
+  fragmentShader:`
+   #include <logdepthbuf_pars_fragment>
+   uniform highp sampler3D gust;
+   uniform float weatherTime,daylight;
+   varying vec3 p,eye,extent,lit;
+   varying float phase;
+   void main(){
+    // Intersect a stretched ellipsoid, even when flying inside it. No
+    // work outside its projected hull. Avoid the Earth and long axial rays.
+    vec3 ray=normalize(p-eye);
+    float mid=-dot(eye,ray);
+    vec3 closest=eye+mid*ray;
+    float chord=1.-dot(closest,closest);
+    if(chord<=0.)discard;
+    float span=sqrt(chord),lo=max(0.,mid-span),hi=mid+span;
+    vec3 scaleRay=ray*extent;
+    float units=length(scaleRay),range=lo*units;
+    float strength=(1.-smoothstep(660.,1130.,range))*smoothstep(.10,.34,scaleRay.y/units)
+                   *smoothstep(-.84,-.40,scaleRay.z/units);
+    if(strength<.005||hi<=lo)discard;
+    // Sample in wind coordinates, with faster flow high in the bank.
+    // Smooth coverage keeps the moving edges free of grain at distance.
+    vec3 wind=vec3(weatherTime*3.4,0.,weatherTime*.32);
+    vec3 base=vec3(phase,.21*phase,.12*phase);
+    float density=0.,light=0.;
+    for(int i=0;i<5;i++){
+     vec3 u=eye+ray*mix(lo,hi,(float(i)+.5)*.2);
+     vec3 local=u*extent;
+     local.x+=.46*local.z+.82*local.y;
+     vec3 q=(local-wind)/vec3(35.,12.,19.);
+     q.y+=.18*sin(phase+q.x*1.45+weatherTime*.041);
+     float n=texture(gust,base+q/32.).r;
+     vec3 detail=q*vec3(2.85,1.8,3.15)+vec3(.025*weatherTime,0.,n);
+     float eddy=texture(gust,base+detail/32.).r;
+     vec3 fibre=q*vec3(5.6,2.0,8.1)+vec3(eddy,0.,n+eddy);
+     n=.54*n+.28*eddy+.18*texture(gust,base+fibre/32.).r;
+     float edge=1.-dot(u,u);
+     float w=smoothstep(.65,.855,n+.35*edge)*smoothstep(.0,.62,edge);
+     density+=w;
+     light+=w*clamp(.48+.45*u.y+.48*dot(lit,u)+.68*(.67-n),0.,1.);
+    }
+    float alpha=strength*(1.-exp(-density*min(69.,(hi-lo)*units)*.008));
+    if(alpha<.003)discard;
+    vec3 color=mix(vec3(.18,.30,.52),vec3(1.,.93,.83),light/max(.001,density));
+    gl_FragColor=vec4(color*daylight,alpha);
+    #include <colorspace_fragment>
+    #include <logdepthbuf_fragment>
+   }`
+ });
+ const volume=new T.InstancedMesh(new T.BoxGeometry(2,2,2),material,banks.length*2);
+ volume.name='Sunward • high condensation';volume.renderOrder=3;volume.raycast=()=>{};
+ const matrix=new T.Matrix4(),size=new T.Vector3();
+ let index=0;
+ for(const side of [-1,1])for(const [station,h,z,xr,yr,zr] of banks){
+  const a=(side*station+(side<0?24:0))/2200,r=2200-h;
+  matrix.makeRotationZ(a).scale(size.set(xr,yr,zr));
+  matrix.setPosition(r*Math.sin(a),ring.root.position.y-r*Math.cos(a),z);
+  volume.setMatrixAt(index++,matrix)
+ }
+ scene.add(volume);
+ return {volume,tick(t){
+  volume.visible=!planMode;
+  clock.value=t;
+  material.uniforms.daylight.value=renderer.toneMappingExposure
+ }}
+})();
+window.testCity.weather=sunwardMist;
+
 import {farmPath as mapFarmPath} from 'loop/drive-road.js';
 
 // North is -Z on the unrolled deck. Build the ink once from the same warped
@@ -19298,6 +19413,7 @@ renderer.setAnimationLoop(now=>{
  camera.position.set(rr*Math.sin(bank),ring.root.position.y-rr*Math.cos(bank),camera.position.z);
  camera.rotateOnWorldAxis(axisZ,bank);camera.updateMatrixWorld();
  streetWren.updateFarms(dt,camera.position);
+ sunwardMist?.tick(ticker);
  ring.update(ticker,0);
  if(window.fly==='map'){
   const hh=Math.max(335,654/camera.aspect)*views.fov/78,hw=hh*camera.aspect;
