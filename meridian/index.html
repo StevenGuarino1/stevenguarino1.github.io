@@ -7870,15 +7870,14 @@ function kiteRig(parent){
   });
   return {s,thigh,shin,sole,arm,fore}
  });
- // Bend the actual shoulder and elbow chains. The gold arm sits above
- // the other one, with each wrist reaching the opposite upper arm.
+ // Reach towards the lens while the opposite arm sweeps back.
  const down=new T.Vector3(0,-1,0);
  const aim=(x,y,z)=>new T.Quaternion().setFromUnitVectors(down,new T.Vector3(x,y,z).normalize());
  for(const part of parts){
   const top=part.s===1;
-  part.foldArm=top?aim(-.036,-.145,.249):aim(.032,-.249,.145);
+  part.foldArm=top?aim(.113,-.042,.264):aim(-.219,.132,-.143);
   part.foldFore=part.foldArm.clone().invert().multiply(
-   top?aim(-.373,.132,.013):aim(.381,.075,.079))
+   top?aim(-.108,.164,.343):aim(-.33,.21,-.064))
  }
  return {root,hips,trunk,head,eyes,parts}
 }
@@ -8004,11 +8003,11 @@ function walkingBodies(root,human,limbs){
   const beat=phase%.5,loaded=beat<stance;
   const compression=loaded?sin(PI*beat/stance):0;
   const flight=loaded?0:sin(PI*(beat-stance)/(.5-stance));
-  const rest=.911-.046*motion-.022*strideBob+breath;
+  const rest=.911-.167*crossed-.046*motion-.022*strideBob+breath;
   const height=rest+fast*(.849-.082*compression+.116*flight-rest);
   sprint.impact=fast*compression;
-  hips.position.set(.016*roll+.031*crossed,height,0);
-  trunk.rotation.set(ahead*(.061+.137*jog+.20*fast+.058*sprint.impact)+breath-.042*crossed,(.12+.145*fast)*roll-.19*side-.15*crossed,-.136*side-(.052+.12*fast)*turn+.027*crossed);
+  hips.position.set(.016*roll+.102*crossed,height,0);
+  trunk.rotation.set(ahead*(.061+.137*jog+.20*fast+.058*sprint.impact)+breath+.31*crossed,(.12+.145*fast)*roll-.19*side-.41*crossed,-.136*side-(.052+.12*fast)*turn-.23*crossed);
   head.rotation.set(-trunk.rotation.x*.77+.026*sin(2*clock)+.04*crossed,.079*sin(1.15*clock)+.47*side+.26*turn+.22*intro+.15*crossed-.067*roll,.044*sin(clock*1.7)+.074*side-.112*crossed);
   eyes.scale.y=max(.09,min(1,abs(clock%3.53-2.83)*11));
   for(const {s,thigh,shin,sole,arm,fore,foldArm,foldFore} of parts){
@@ -8020,8 +8019,8 @@ function walkingBodies(root,human,limbs){
    const arc=sin(PI*u);
    const travel=stride*stance*(t<stance?.5-t/stance:u*u*(3-2*u)-.5)-.27*fast*sin(2*PI*u);
    const lift=motion*(arc**2*(.122+.067*jog)+fast*arc*(.225+.122*sin(2*PI*u)));
-   const x=s*(max(.014*abs(side),s*side*travel+.105*abs(side))+.067*crossed)-hips.position.x;
-   const z=travel*(ahead-.25*turn*s)+.016-s*.075*crossed;
+   const x=s*(max(.014*abs(side),s*side*travel+.105*abs(side))+.255*crossed)-hips.position.x;
+   const z=travel*(ahead-.25*turn*s)+.016+s*.24*crossed;
    const down=height-.092-lift,vertical=hypot(x,down);
    // Equal 42.5 cm links. Solve the hip roll first, then the two-link
    // sagittal chain and counter-rotate the sole to keep it level.
@@ -8034,7 +8033,7 @@ function walkingBodies(root,human,limbs){
     s*(.126+.051*sin(2*clock)+.116*abs(side))-.9*travel*side);
    fore.rotation.set(-.23-.36*motion-.45*jog-.14*s*roll-fast*(.36-.20*cos(2*PI*t)),0,0);
    if(crossed){
-    // Unfold forward before dropping the elbows clear of the chest.
+    // Blend the portrait back into locomotion.
     arm.quaternion.slerp(foldArm,1-(1-crossed)**2);
     fore.quaternion.slerp(foldFore,crossed*crossed)
    }
@@ -8049,7 +8048,12 @@ function walkingBodies(root,human,limbs){
   return sprint.power
  }
  pose(0,0,0,0);
- return {root,step,pose,setBody,sprint,stopSprint,unlockStepAudio,bodyName:()=>chosen,
+
+ return {faceCamera(cam){
+   if(!posing||selected!=='welcome'||!fold)return
+   head.lookAt(cam.position)
+   head.rotateZ(.12)
+ },root,step,pose,setBody,sprint,stopSprint,unlockStepAudio,bodyName:()=>chosen,
   showcase(){setBody('robot');side=ahead=speed=turn=0;intro=1;posing=true;
    fold=selected==='welcome'?1:0;portraitYaw=fold?PI:2.58;pose(0,0,0,0)},
   dismiss(){posing=false;intro=0},get intro(){return intro}}
@@ -8363,7 +8367,7 @@ function createMeridianWalk({T,scene,camera,car,keys,hud,meter,ground,blocked,de
   }else{
    const closeGT=car.gt?1-smoothstep(p.distanceTo(park),2.15,5.4):0;const show=walker.intro;
    const arrival=selected==='welcome',tan=Math.tan(camera.fov*Math.PI/360);
-   const portrait=arrival?max(2.9,(car.gt?3.96:2.71)/tan,(car.gt?4.35:2.89)/(tan*camera.aspect)):max(1.24,1.39/tan);
+   const portrait=arrival?max(1.36,1.19/tan,1.13/(tan*camera.aspect)):max(1.24,1.39/tan);
    let d=3.17+.70*walker.sprint.power-.44*closeGT+(portrait-3.17)*show;
    for(let i=.65;i<d;i+=.36){
     const x=p.x-s*i,z=p.z-c*i;
@@ -8372,13 +8376,13 @@ function createMeridianWalk({T,scene,camera,car,keys,hud,meter,ground,blocked,de
    eye.set(p.x-s*d,p.y+1.63-.19*walker.sprint.power-.039*walker.sprint.impact+.096*d+.69*closeGT-.735*show,p.z-c*d);
    target.set(p.x+s*(1-show),p.y+.94-.021*walker.sprint.impact+.035*show,p.z+c*(1-show));
    if(arrival&&show>0){
-    const offset=(car.gt?1.55:.94)*show;
+    const offset=.12*show;
     eye.x-=c*offset;eye.z+=s*offset;
     target.x-=c*offset;target.z+=s*offset;
     // Keep the pair against the Earth and the fountain, with clear feet
     // above the instruments. Release the low angle with the idle pose.
-    if(!car.gt)eye.y-=.46*show;
-    target.y+=(.054+d*.154)*show
+    eye.y-=.54*show;
+    target.y-=.18*show
    }
   }
   
@@ -16714,7 +16718,7 @@ const jet=(()=>{
   }else return;
   e.preventDefault();e.stopImmediatePropagation()
  },true);
- function unfocus(){shoot.clear();keys.clear();release()}
+ function unfocus(){vertical=0;shoot.clear();keys.clear();release()}
  window.addEventListener('blur',unfocus);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)unfocus()});
  // Zoom the follow camera by distance, independently of lens FOV.
@@ -16757,6 +16761,7 @@ const jet=(()=>{
  let pending=false,fallback=false,requested=false,released=-Infinity,touch=null;
  let pitch=0,pan=0,lastTouch=false;
  function release(){
+  vertical=0;
   if(captured()||pending)released=performance.now();
   requested=pending=fallback=false;touch=null;
   if(locked())document.exitPointerLock()
@@ -16792,13 +16797,17 @@ const jet=(()=>{
    stage.requestPointerLock()?.catch(denied)
   }catch{denied()}
  },true);
+ let vertical=0,verticalMode=0;
  function turn(x,y){
   if(window.fly||(!x&&!y))return;
-  const dx=x*.003,dy=y*.003;
-  if(active){angles.y-=dx;angles.x-=dy}
-  else if(streetWalker?.active()){streetWalker.turn(-dx);look=clamp(look-dy,-.85,Math.PI)}
-  else if(seat){pan=clamp(pan-dx,-1.48,1.48);pitch=clamp(pitch-dy,-.88,Math.PI)}
-  else orbit.turn(dx,dy)
+  const dx=x*.003;
+   vertical+=y*.00135;
+   verticalMode=active?1:streetWalker?.active()?2:seat?3:4;
+   if(!dx)return;
+   if(active)angles.y-=dx;
+  else if(streetWalker?.active())streetWalker.turn(-dx);
+  else if(seat)pan=clamp(pan-dx,-1.48,1.48);
+  else orbit.turn(dx,0)
  }
  document.addEventListener('mousemove',e=>{
   if(locked()||fallback&&e.target===stage)turn(e.movementX,e.movementY)
@@ -16833,6 +16842,17 @@ const jet=(()=>{
  function tick(dt){
   const walking=streetWalker?.active();
   updateHints(walking);
+  if(verticalMode!==(active?1:walking?2:seat?3:4)||window.fly)vertical=0;
+  if(vertical){
+   const dy=vertical*(1-Math.exp(-dt/.048));
+   vertical-=dy;
+   if(Math.abs(vertical)<.00001)vertical=0;
+   if(active)angles.x-=dy;
+   else if(walking)look=clamp(look-dy,-.85,Math.PI);
+   else if(seat)pitch=clamp(pitch-dy,-.88,Math.PI);
+   else orbit.turn(0,dy);
+  }
+  if(walking&&!active)streetWalker.walker.faceCamera(camera);
   if(!seat||walking)pan=pitch=0;
   if(active){
    const key=c=>+shoot.has(c);
